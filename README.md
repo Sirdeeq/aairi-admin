@@ -138,11 +138,15 @@ server {
 }
 ```
 
-**Netlify** `public/_redirects` (or `netlify.toml`):
+**Netlify:** this repo includes `netlify.toml` and `public/_redirects` so `/login` and other client routes serve `index.html` instead of a 404.
+
+In Netlify → Site configuration → Environment variables, set:
 
 ```
-/*    /index.html   200
+VITE_API_BASE_URL=https://YOUR-RENDER-API.onrender.com/api/v1
 ```
+
+That value is baked in at **build** time. Redeploy after changing it. Also add `https://aairiadmin.netlify.app` to the backend `ALLOWED_ORIGINS`.
 
 **Cloudflare Pages:** set a SPA fallback to `/index.html`.
 
