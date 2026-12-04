@@ -1,0 +1,35 @@
+[data-theme='dark-grey'] {
+  color-scheme: dark;
+  --bg: #181b20;
+  --header: #22262d;
+  --sidebar: #15181d;
+  --surface: #22262d;
+  --surface-elevated: #2b3038;
+  --hover: #323843;
+  --selected: #2a382c;
+  --fg: #e4e7eb;
+  --fg-secondary: #9ca3af;
+  --muted: #9ca3af;
+  --primary: #4ea84b;
+  --primary-hover: #5ebc5b;
+  --primary-fg: #071208;
+  --secondary: #4a9a9c;
+  --secondary-fg: #071208;
+  --border: #353a43;
+  --input-bg: #1d2127;
+  --focus-ring: #65c262;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --error: #f87171;
+  --info: #7dd3fc;
+  --disabled: #6b7280;
+  --logo-surface: #ffffff;
+  --chart-1: #4ea84b;
+  --chart-2: #4a9a9c;
+  --chart-3: #d4a017;
+  --chart-4: #7dd3fc;
+  --chart-5: #c4b5fd;
+  --chart-6: #fda4af;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 10px 24px rgba(0, 0, 0, 0.32);
+}

@@ -1,0 +1,121 @@
+@import 'tailwindcss';
+@import './tokens.css';
+@import './themes/light.css';
+@import './themes/dark.css';
+@import './themes/dark-grey.css';
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-header: var(--header);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-hover: var(--hover);
+  --color-selected: var(--selected);
+  --color-fg: var(--fg);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
+  --color-secondary: var(--secondary);
+  --color-secondary-fg: var(--secondary-fg);
+  --color-border: var(--border);
+  --color-input-bg: var(--input-bg);
+  --color-focus-ring: var(--focus-ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-info: var(--info);
+  --color-disabled: var(--disabled);
+  --color-logo-surface: var(--logo-surface);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum';
+  }
+}
+
+.prose-cms .tiptap {
+  min-height: 18rem;
+  outline: none;
+}
+
+.prose-cms .tiptap p {
+  margin: 0.5rem 0;
+}
+
+.prose-cms .tiptap h2,
+.prose-cms .tiptap h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  margin: 1rem 0 0.4rem;
+}
+
+.prose-cms .tiptap ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+
+.prose-cms .tiptap a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.prose-cms .tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
