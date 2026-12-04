@@ -114,7 +114,10 @@ export function ApplicationDetailPage() {
       <Card>
         <h2 className="font-display text-sm font-semibold">Plan and payment</h2>
         <p className="mt-2 text-sm">
-          Selected plan: <strong>{plan?.name || payload.selectedPlanSlug || 'None'}</strong>
+          Selected plan:{' '}
+          <strong>
+            {plan?.name || (typeof payload.selectedPlanSlug === 'string' ? payload.selectedPlanSlug : '') || 'None'}
+          </strong>
           {plan ? ` · ${formatMoney(plan.currency, plan.amount)}` : ''}
         </p>
         {invoices.length === 0 ? (
