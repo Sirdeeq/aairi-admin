@@ -1,20 +1,22 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banknote } from 'lucide-react';
+import { Banknote, Plus, Sparkles } from 'lucide-react';
 import { apiRequest } from '@/services/api/client';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
+import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { useAuthStore } from '@/stores/authStore';
 import { toast } from '@/stores/toastStore';
 import { formatMoney } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import { FieldHint, SectionCard } from './finance-ui';
 
 interface Fee {
   id: number;
@@ -36,48 +38,82 @@ function parseFeatureLines(value: string) {
     .filter(Boolean);
 }
 
+function slugify(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+}
+
+const emptyForm = {
+  slug: '',
+  name: '',
+  description: '',
+  features: '',
+  currency: 'USD',
+  amount: '',
+  displayOrder: '1',
+  isRecommended: false,
+};
+
 export function FeesPage() {
   const queryClient = useQueryClient();
   const { hasPermission } = useAuthStore();
-  const [slug, setSlug] = useState('founder-access');
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [features, setFeatures] = useState('');
-  const [currency, setCurrency] = useState('USD');
-  const [amount, setAmount] = useState('');
-  const [displayOrder, setDisplayOrder] = useState('1');
-  const [isRecommended, setIsRecommended] = useState(false);
+  const canManage = hasPermission('fees.manage');
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Fee | null>(null);
+  const [form, setForm] = useState(emptyForm);
 
   const feesQuery = useQuery({
     queryKey: ['finance-fees'],
     queryFn: () => apiRequest<{ fees: Fee[] }>('/admin/finance/fees'),
   });
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      apiRequest('/admin/finance/fees', {
-        method: 'POST',
-        body: {
-          slug,
-          name,
-          description,
-          features: parseFeatureLines(features),
-          currency,
-          amount: Number(amount),
-          displayOrder: Number(displayOrder) || 0,
-          isRecommended,
-          isActive: true,
-        },
-      }),
-    onSuccess: () => {
-      toast({ tone: 'success', title: 'Plan draft created' });
-      void queryClient.invalidateQueries({ queryKey: ['finance-fees'] });
-      setName('');
-      setDescription('');
-      setFeatures('');
-      setAmount('');
-      setIsRecommended(false);
+  function startCreate() {
+    setEditing(null);
+    setForm({ ...emptyForm, displayOrder: String((feesQuery.data?.fees.length || 0) + 1) });
+    setOpen(true);
+  }
+
+  function startEdit(fee: Fee) {
+    setEditing(fee);
+    setForm({
+      slug: fee.slug,
+      name: fee.name,
+      description: fee.description || '',
+      features: (fee.features || []).join('\n'),
+      currency: fee.currency,
+      amount: String(fee.amount),
+      displayOrder: String(fee.display_order ?? 0),
+      isRecommended: Boolean(fee.is_recommended),
+    });
+    setOpen(true);
+  }
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      const body = {
+        slug: form.slug || slugify(form.name),
+        name: form.name,
+        description: form.description,
+        features: parseFeatureLines(form.features),
+        currency: form.currency,
+        amount: Number(form.amount),
+        displayOrder: Number(form.displayOrder) || 0,
+        isRecommended: form.isRecommended,
+        isActive: true,
+      };
+      return editing
+        ? apiRequest(`/admin/finance/fees/${editing.id}`, { method: 'PATCH', body })
+        : apiRequest('/admin/finance/fees', { method: 'POST', body });
     },
+    onSuccess: () => {
+      toast({ tone: 'success', title: editing ? 'Plan updated' : 'Plan draft created' });
+      setOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['finance-fees'] });
+    },
+    onError: (err) => toast({ tone: 'error', title: err instanceof Error ? err.message : 'Could not save plan' }),
   });
 
   const publishMutation = useMutation({
@@ -99,106 +135,212 @@ export function FeesPage() {
   const fees = feesQuery.data?.fees ?? [];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
         title="Pricing plans"
-        description="Add the three programme plans here. Only published plans appear on the public site. Mark exactly one as recommended."
+        description="These are the plans applicants pick on the public site. Publish them, and mark exactly one as recommended."
+        actions={
+          canManage ? (
+            <Button type="button" onClick={startCreate}>
+              <Plus className="h-4 w-4" />
+              New plan
+            </Button>
+          ) : null
+        }
       />
-      {hasPermission('fees.manage') && (
-        <Card>
+
+      {fees.length === 0 ? (
+        <SectionCard>
+          <EmptyState
+            icon={Banknote}
+            title="No plans yet"
+            description="Create three plans, publish them, then mark one as recommended."
+            action={
+              canManage ? (
+                <Button type="button" onClick={startCreate}>
+                  <Plus className="h-4 w-4" />
+                  New plan
+                </Button>
+              ) : null
+            }
+          />
+        </SectionCard>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-3">
+          {fees.map((fee) => {
+            const recommended = Boolean(fee.is_recommended);
+            return (
+              <article
+                key={fee.id}
+                className={cn(
+                  'flex flex-col rounded-xl border bg-surface p-5',
+                  recommended ? 'border-primary shadow-[var(--shadow-sm)]' : 'border-border',
+                )}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-display text-lg font-semibold">{fee.name}</p>
+                    <p className="text-xs text-muted">{fee.slug}</p>
+                  </div>
+                  {recommended ? (
+                    <Badge tone="brand" className="inline-flex items-center gap-1 normal-case">
+                      <Sparkles className="h-3 w-3" />
+                      Recommended
+                    </Badge>
+                  ) : (
+                    <Badge tone={fee.is_published ? 'success' : 'warning'}>{fee.is_published ? 'Published' : 'Draft'}</Badge>
+                  )}
+                </div>
+                <p className="mt-4 font-display text-3xl font-semibold tabular">{formatMoney(fee.currency, fee.amount)}</p>
+                {fee.description ? <p className="mt-2 text-sm text-fg-secondary">{fee.description}</p> : null}
+                <ul className="mt-4 flex-1 space-y-1.5 text-sm text-fg-secondary">
+                  {(fee.features || []).map((feature) => (
+                    <li key={feature} className="flex gap-2">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-5 flex flex-wrap gap-2">
+                  {canManage && (
+                    <Button size="sm" variant="outline" onClick={() => startEdit(fee)}>
+                      Edit
+                    </Button>
+                  )}
+                  {canManage && !recommended && (
+                    <Button size="sm" variant="ghost" onClick={() => recommendMutation.mutate(fee.id)}>
+                      Set recommended
+                    </Button>
+                  )}
+                  {hasPermission('fees.publish') && !fee.is_published && (
+                    <Button size="sm" onClick={() => publishMutation.mutate(fee.id)}>
+                      Publish
+                    </Button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent title={editing ? `Edit ${editing.name}` : 'New pricing plan'} className="max-h-[90vh] max-w-xl overflow-y-auto">
           <form
-            className="grid gap-3 md:grid-cols-2"
+            className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
-              createMutation.mutate();
+              saveMutation.mutate();
             }}
           >
             <div>
-              <Label>Slug</Label>
-              <Input value={slug} onChange={(e) => setSlug(e.target.value)} required />
+              <Label htmlFor="plan-name">Plan name</Label>
+              <Input
+                id="plan-name"
+                value={form.name}
+                onChange={(e) => {
+                  const name = e.target.value;
+                  setForm((prev) => ({
+                    ...prev,
+                    name,
+                    slug: editing ? prev.slug : slugify(name),
+                  }));
+                }}
+                placeholder="Growth"
+                required
+              />
+              <FieldHint>Shown on the public pricing cards.</FieldHint>
             </div>
             <div>
-              <Label>Plan name</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Growth" />
+              <Label htmlFor="plan-slug">URL slug</Label>
+              <Input
+                id="plan-slug"
+                value={form.slug}
+                onChange={(e) => setForm((prev) => ({ ...prev, slug: e.target.value }))}
+                required
+                disabled={Boolean(editing)}
+              />
+              <FieldHint>Used in applications. Leave as generated unless you need a specific key.</FieldHint>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <Label htmlFor="plan-currency">Currency</Label>
+                <Select
+                  id="plan-currency"
+                  value={form.currency}
+                  onChange={(e) => setForm((prev) => ({ ...prev, currency: e.target.value }))}
+                >
+                  {['USD', 'NGN', 'GBP', 'EUR', 'ZAR', 'BWP', 'CAD'].map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="plan-amount">Amount</Label>
+                <Input
+                  id="plan-amount"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.amount}
+                  onChange={(e) => setForm((prev) => ({ ...prev, amount: e.target.value }))}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="plan-order">Display order</Label>
+                <Input
+                  id="plan-order"
+                  type="number"
+                  min="0"
+                  value={form.displayOrder}
+                  onChange={(e) => setForm((prev) => ({ ...prev, displayOrder: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+              <div>
+                <p className="text-sm font-medium">Recommended</p>
+                <p className="text-[11px] text-muted">Highlighted on the public site. Only one plan should be recommended.</p>
+              </div>
+              <Switch
+                checked={form.isRecommended}
+                onCheckedChange={(value) => setForm((prev) => ({ ...prev, isRecommended: value === true }))}
+              />
             </div>
             <div>
-              <Label>Currency</Label>
-              <Input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} required />
+              <Label htmlFor="plan-desc">Short description</Label>
+              <Input
+                id="plan-desc"
+                value={form.description}
+                onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
+                placeholder="For growing agribusinesses preparing to raise capital"
+              />
             </div>
             <div>
-              <Label>Amount</Label>
-              <Input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+              <Label htmlFor="plan-features">Features</Label>
+              <Textarea
+                id="plan-features"
+                rows={6}
+                value={form.features}
+                onChange={(e) => setForm((prev) => ({ ...prev, features: e.target.value }))}
+                placeholder={'Eight-week bootcamp access\nPitch clinic\nInvestor forum eligibility'}
+              />
+              <FieldHint>One benefit per line. These appear as bullets on the public pricing card.</FieldHint>
             </div>
-            <div>
-              <Label>Display order</Label>
-              <Input type="number" min="0" value={displayOrder} onChange={(e) => setDisplayOrder(e.target.value)} />
-            </div>
-            <div className="flex items-end justify-between rounded-md border border-border px-3 py-2">
-              <Label className="m-0">Recommended plan</Label>
-              <Switch checked={isRecommended} onCheckedChange={(value) => setIsRecommended(value === true)} />
-            </div>
-            <div className="md:col-span-2">
-              <Label>Short description</Label>
-              <Input value={description} onChange={(e) => setDescription(e.target.value)} />
-            </div>
-            <div className="md:col-span-2">
-              <Label>Features (one per line)</Label>
-              <Textarea rows={5} value={features} onChange={(e) => setFeatures(e.target.value)} placeholder={'Eight-week bootcamp access\nPitch clinic\nInvestor forum eligibility'} />
-            </div>
-            <div>
-              <Button type="submit" disabled={createMutation.isPending}>
-                Create plan draft
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saveMutation.isPending}>
+                {saveMutation.isPending ? 'Saving…' : editing ? 'Save changes' : 'Create draft'}
               </Button>
             </div>
           </form>
-          {createMutation.isError && <p className="mt-2 text-sm text-error">{createMutation.error.message}</p>}
-        </Card>
-      )}
-      <Card className="p-0">
-        {fees.length === 0 ? (
-          <EmptyState icon={Banknote} title="No plans yet" description="Create three plans, publish them, and mark one as recommended." />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Plan</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {fees.map((fee) => (
-                <TableRow key={fee.id}>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">{fee.name}</span>
-                      {fee.is_recommended ? <Badge tone="brand">Recommended</Badge> : null}
-                    </div>
-                    <div className="text-xs text-fg-secondary">{fee.slug}</div>
-                  </TableCell>
-                  <TableCell className="tabular">{formatMoney(fee.currency, fee.amount)}</TableCell>
-                  <TableCell>
-                    <Badge tone={fee.is_published ? 'success' : 'warning'}>{fee.is_published ? 'Published' : 'Draft'}</Badge>
-                  </TableCell>
-                  <TableCell className="space-x-2 text-right">
-                    {hasPermission('fees.manage') && !fee.is_recommended && (
-                      <Button size="sm" variant="ghost" onClick={() => recommendMutation.mutate(fee.id)}>
-                        Set recommended
-                      </Button>
-                    )}
-                    {hasPermission('fees.publish') && !fee.is_published && (
-                      <Button size="sm" variant="outline" onClick={() => publishMutation.mutate(fee.id)}>
-                        Publish
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

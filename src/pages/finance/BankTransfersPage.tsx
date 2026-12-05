@@ -1,19 +1,20 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Landmark } from 'lucide-react';
 import { apiRequest } from '@/services/api/client';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { useAuthStore } from '@/stores/authStore';
 import { toast } from '@/stores/toastStore';
 import { formatMoney, formatStatus } from '@/lib/format';
+import { FieldHint, FilterChip, moneyTone, SectionCard } from './finance-ui';
 
 interface Submission {
   id: number;
@@ -31,8 +32,11 @@ interface Submission {
 export function BankTransfersPage() {
   const queryClient = useQueryClient();
   const { hasPermission } = useAuthStore();
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
   const [notes, setNotes] = useState('');
-  const [pending, setPending] = useState<{ id: number; action: 'approve' | 'reject' } | null>(null);
+  const [pending, setPending] = useState<Submission | null>(null);
+  const [action, setAction] = useState<'approve' | 'reject'>('approve');
 
   const query = useQuery({
     queryKey: ['finance-bank-transfers'],
@@ -40,34 +44,57 @@ export function BankTransfersPage() {
   });
 
   const reviewMutation = useMutation({
-    mutationFn: ({ id, action }: { id: number; action: 'approve' | 'reject' }) =>
-      apiRequest(`/admin/finance/bank-transfers/${id}/${action}`, { method: 'POST', body: { notes } }),
-    onSuccess: (_data, variables) => {
+    mutationFn: (next: 'approve' | 'reject') =>
+      apiRequest(`/admin/finance/bank-transfers/${pending!.id}/${next}`, { method: 'POST', body: { notes } }),
+    onSuccess: (_data, next) => {
       toast({
-        tone: variables.action === 'approve' ? 'success' : 'info',
-        title: variables.action === 'approve' ? 'Funds confirmed' : 'Submission rejected',
+        tone: next === 'approve' ? 'success' : 'info',
+        title: next === 'approve' ? 'Funds confirmed' : 'Submission rejected',
       });
       setPending(null);
+      setNotes('');
       void queryClient.invalidateQueries({ queryKey: ['finance-bank-transfers'] });
     },
+    onError: (err) => toast({ tone: 'error', title: err instanceof Error ? err.message : 'Review failed' }),
   });
 
   const rows = query.data?.submissions ?? [];
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (status && row.review_status !== status) return false;
+      if (!term) return true;
+      return [row.attempt_reference, row.invoice_number, row.enterprise_name, row.sender_account_name, row.sending_bank]
+        .some((value) => String(value).toLowerCase().includes(term));
+    });
+  }, [rows, search, status]);
+
+  function openReview(row: Submission, next: 'approve' | 'reject') {
+    setPending(row);
+    setAction(next);
+    setNotes('');
+  }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
-        title="International bank transfers"
-        description="Confirming funds records that money was received against the invoice. An uploaded receipt alone does not mark an invoice paid."
+        title="Bank transfers"
+        description="Confirming funds records that money was received. An uploaded receipt alone does not mark an invoice paid."
       />
-      <Card>
-        <Label>Review notes</Label>
-        <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Bank statement reference, amount received, or reason for rejection" />
-      </Card>
-      <Card className="p-0">
-        {rows.length === 0 ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <Input placeholder="Search sender, invoice or enterprise" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm" />
+        {['', 'awaiting_verification', 'under_review', 'approved', 'rejected'].map((value) => (
+          <FilterChip key={value || 'all'} active={status === value} onClick={() => setStatus(value)}>
+            {value ? formatStatus(value) : 'All statuses'}
+          </FilterChip>
+        ))}
+      </div>
+      {filtered.length === 0 ? (
+        <SectionCard>
           <EmptyState icon={Landmark} title="No SWIFT submissions" description="Proof of payment uploaded from checkout appears here for finance review." />
-        ) : (
+        </SectionCard>
+      ) : (
+        <SectionCard className="overflow-hidden p-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -79,36 +106,34 @@ export function BankTransfersPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((row) => {
+              {filtered.map((row) => {
                 const open = row.review_status !== 'approved' && row.review_status !== 'rejected';
                 return (
                   <TableRow key={row.id}>
                     <TableCell>
-                      {row.attempt_reference}
-                      <div className="text-xs text-fg-secondary">
+                      <p className="font-medium">{row.attempt_reference}</p>
+                      <p className="text-xs text-fg-secondary">
                         {row.invoice_number} · {row.enterprise_name}
-                      </div>
+                      </p>
                     </TableCell>
                     <TableCell>
                       {row.sender_account_name}
-                      <div className="text-xs text-fg-secondary">
+                      <p className="text-xs text-fg-secondary">
                         {row.sending_bank}, {row.sending_country}
-                      </div>
+                      </p>
                     </TableCell>
                     <TableCell className="tabular">{formatMoney(row.declared_currency, row.declared_amount)}</TableCell>
                     <TableCell>
-                      <Badge tone={row.review_status === 'approved' ? 'success' : row.review_status === 'rejected' ? 'error' : 'warning'}>
-                        {formatStatus(row.review_status)}
-                      </Badge>
+                      <Badge tone={moneyTone(row.review_status)}>{formatStatus(row.review_status)}</Badge>
                     </TableCell>
-                    <TableCell className="space-x-2 whitespace-nowrap">
+                    <TableCell className="whitespace-nowrap text-right">
                       {open && hasPermission('bank_transfers.approve') && (
-                        <Button size="sm" onClick={() => setPending({ id: row.id, action: 'approve' })}>
-                          Confirm funds
+                        <Button size="sm" className="mr-2" onClick={() => openReview(row, 'approve')}>
+                          Review
                         </Button>
                       )}
-                      {open && hasPermission('bank_transfers.reject') && (
-                        <Button size="sm" variant="danger" onClick={() => setPending({ id: row.id, action: 'reject' })}>
+                      {open && hasPermission('bank_transfers.reject') && !hasPermission('bank_transfers.approve') && (
+                        <Button size="sm" variant="danger" onClick={() => openReview(row, 'reject')}>
                           Reject
                         </Button>
                       )}
@@ -118,26 +143,87 @@ export function BankTransfersPage() {
               })}
             </TableBody>
           </Table>
-        )}
-      </Card>
-      <ConfirmDialog
-        open={pending !== null}
-        onOpenChange={(open) => {
-          if (!open) setPending(null);
-        }}
-        title={pending?.action === 'approve' ? 'Confirm funds received?' : 'Reject this transfer?'}
-        description={
-          pending?.action === 'approve'
-            ? 'Only confirm after checking the actual bank records. This will mark the related invoice paid if the amount matches.'
-            : 'The applicant will remain unpaid. Add a review note explaining what is missing.'
-        }
-        confirmLabel={pending?.action === 'approve' ? 'Confirm funds' : 'Reject'}
-        danger={pending?.action === 'reject'}
-        pending={reviewMutation.isPending}
-        onConfirm={() => {
-          if (pending) reviewMutation.mutate(pending);
-        }}
-      />
+        </SectionCard>
+      )}
+
+      <Dialog open={pending !== null} onOpenChange={(next) => !next && setPending(null)}>
+        <DialogContent title={action === 'approve' ? 'Confirm funds received' : 'Reject this transfer'} className="max-w-lg">
+          {pending && (
+            <div className="space-y-4">
+              <dl className="grid gap-3 rounded-lg border border-border bg-hover/30 p-3 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-[11px] uppercase text-muted">Enterprise</dt>
+                  <dd className="mt-0.5 font-medium">{pending.enterprise_name}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] uppercase text-muted">Invoice</dt>
+                  <dd className="mt-0.5 font-medium">{pending.invoice_number}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] uppercase text-muted">Sender</dt>
+                  <dd className="mt-0.5">{pending.sender_account_name}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] uppercase text-muted">Declared</dt>
+                  <dd className="mt-0.5 tabular">{formatMoney(pending.declared_currency, pending.declared_amount)}</dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-[11px] uppercase text-muted">Bank</dt>
+                  <dd className="mt-0.5">
+                    {pending.sending_bank}, {pending.sending_country}
+                  </dd>
+                </div>
+              </dl>
+              <div>
+                <Label htmlFor="review-notes">Review notes</Label>
+                <Textarea
+                  id="review-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={4}
+                  placeholder={
+                    action === 'approve'
+                      ? 'Bank statement reference and amount actually received'
+                      : 'What is missing or why this proof is rejected'
+                  }
+                />
+                <FieldHint>
+                  {action === 'approve'
+                    ? 'Only confirm after checking the actual bank records. Matching amounts mark the invoice paid.'
+                    : 'The applicant stays unpaid until a valid proof is approved.'}
+                </FieldHint>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                {hasPermission('bank_transfers.reject') && (
+                  <Button
+                    type="button"
+                    variant="danger"
+                    disabled={reviewMutation.isPending}
+                    onClick={() => {
+                      setAction('reject');
+                      reviewMutation.mutate('reject');
+                    }}
+                  >
+                    Reject
+                  </Button>
+                )}
+                {hasPermission('bank_transfers.approve') && (
+                  <Button
+                    type="button"
+                    disabled={reviewMutation.isPending}
+                    onClick={() => {
+                      setAction('approve');
+                      reviewMutation.mutate('approve');
+                    }}
+                  >
+                    Confirm funds
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

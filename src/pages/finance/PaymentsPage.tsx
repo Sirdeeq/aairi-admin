@@ -1,12 +1,14 @@
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Receipt } from 'lucide-react';
 import { apiRequest } from '@/services/api/client';
-import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { formatMoney, formatStatus } from '@/lib/format';
+import { FilterChip, moneyTone, SectionCard } from './finance-ui';
 
 interface Attempt {
   id: number;
@@ -22,22 +24,44 @@ interface Attempt {
 }
 
 export function PaymentsPage() {
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
   const query = useQuery({
     queryKey: ['finance-payments'],
     queryFn: () => apiRequest<{ payments: Attempt[] }>('/admin/finance/payments'),
   });
   const rows = query.data?.payments ?? [];
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (status && row.status !== status) return false;
+      if (!term) return true;
+      return [row.reference, row.invoice_number, row.enterprise_name, row.fee_name, row.application_reference]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(term));
+    });
+  }, [rows, search, status]);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
-        title="Payment attempts"
-        description="Verified Flutterwave payments require a successful provider verify call. There are no simulated success states."
+        title="Payments"
+        description="Attempts appear after checkout starts. Flutterwave is only marked verified after the provider confirms it. There are no simulated successes."
       />
-      <Card className="p-0">
-        {rows.length === 0 ? (
-          <EmptyState icon={Receipt} title="No payment attempts" description="Attempts appear after checkout is started from an invoice link." />
-        ) : (
+      <div className="flex flex-wrap items-center gap-2">
+        <Input placeholder="Search reference, invoice or enterprise" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm" />
+        {['', 'verified', 'failed', 'pending', 'awaiting_verification', 'initiated'].map((value) => (
+          <FilterChip key={value || 'all'} active={status === value} onClick={() => setStatus(value)}>
+            {value ? formatStatus(value) : 'All statuses'}
+          </FilterChip>
+        ))}
+      </div>
+      {filtered.length === 0 ? (
+        <SectionCard>
+          <EmptyState icon={Receipt} title="No payment attempts" description="Attempts appear after an applicant opens an invoice checkout link." />
+        </SectionCard>
+      ) : (
+        <SectionCard className="overflow-hidden p-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -49,7 +73,7 @@ export function PaymentsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((row) => (
+              {filtered.map((row) => (
                 <TableRow key={row.id}>
                   <TableCell className="font-medium">{row.reference}</TableCell>
                   <TableCell>
@@ -62,17 +86,15 @@ export function PaymentsPage() {
                   </TableCell>
                   <TableCell>{formatStatus(row.method)}</TableCell>
                   <TableCell>
-                    <Badge tone={row.status === 'verified' ? 'success' : row.status === 'failed' ? 'error' : 'neutral'}>
-                      {formatStatus(row.status)}
-                    </Badge>
+                    <Badge tone={moneyTone(row.status)}>{formatStatus(row.status)}</Badge>
                   </TableCell>
                   <TableCell className="tabular">{formatMoney(row.expected_currency, row.expected_amount)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-        )}
-      </Card>
+        </SectionCard>
+      )}
     </div>
   );
 }
