@@ -58,7 +58,7 @@ npm run dev
 Add this origin to `ALLOWED_ORIGINS` in `Backend/.env`:
 
 ```env
-ALLOWED_ORIGINS=http://localhost:5173,http://localhost:5175
+ALLOWED_ORIGINS=http://localhost:5173,http://localhost:5175,https://www.aairi.africa,https://aairi.africa,https://admin.aairi.africa,https://aairiadmin.netlify.app
 ```
 
 `admin:bootstrap` only creates a user when the admin table is empty.
