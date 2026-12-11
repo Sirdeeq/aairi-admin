@@ -33,6 +33,18 @@ interface Detail {
     feeName: string;
     createdAt: string;
   }>;
+  payments?: Array<{
+    reference: string;
+    method: string;
+    status: string;
+    invoiceNumber: string;
+    invoiceStatus: string;
+    amountReceived: number | string | null;
+    expectedAmount: number | string;
+    currency: string;
+    receiptNumber: string | null;
+    collectedAt: string | null;
+  }>;
 }
 
 function valueText(value: unknown): string {
@@ -82,7 +94,7 @@ export function ApplicationDetailPage() {
   if (query.isError) return <ErrorState description="Unable to load this application." onRetry={() => void query.refetch()} />;
   if (!query.data) return <p className="text-sm text-fg-secondary">Loading…</p>;
 
-  const { item, plan, invoices } = query.data;
+  const { item, plan, invoices, payments = [] } = query.data;
   const payload = item.payload || {};
   const paid = invoices.some((row) => row.status === 'paid');
 
@@ -128,6 +140,24 @@ export function ApplicationDetailPage() {
               <li key={invoice.invoiceNumber}>
                 {invoice.invoiceNumber} · {invoice.feeName} · {formatStatus(invoice.status)} ·{' '}
                 {formatMoney(invoice.currency, invoice.amountPaid)} / {formatMoney(invoice.currency, invoice.amountDue)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {payments.length > 0 && (
+          <ul className="mt-4 space-y-2 border-t border-border pt-3 text-sm">
+            {payments.map((payment) => (
+              <li key={payment.reference}>
+                <span className="font-medium">{payment.reference}</span>
+                {' · '}
+                {formatStatus(payment.method)}
+                {' · '}
+                {formatStatus(payment.status)}
+                {payment.receiptNumber ? ` · Receipt ${payment.receiptNumber}` : ''}
+                {payment.amountReceived != null
+                  ? ` · ${formatMoney(payment.currency, payment.amountReceived)}`
+                  : ` · ${formatMoney(payment.currency, payment.expectedAmount)}`}
+                {payment.collectedAt ? ` · ${formatDateTime(payment.collectedAt)}` : ''}
               </li>
             ))}
           </ul>

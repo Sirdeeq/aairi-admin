@@ -7,6 +7,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { CommandSearch } from '@/components/navigation/CommandSearch';
 import { NavList } from '@/components/navigation/NavList';
 import { ProfileMenu } from '@/components/navigation/ProfileMenu';
+import { SystemStatusIndicator } from '@/components/navigation/SystemStatusIndicator';
 import { crumbsForPath } from '@/config/navigation';
 import { useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
@@ -62,6 +63,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             <Breadcrumbs items={crumbsForPath(location.pathname)} />
           </div>
           <div className="flex items-center gap-2">
+            <SystemStatusIndicator />
             <CommandSearch />
             <ProfileMenu />
           </div>

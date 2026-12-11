@@ -49,7 +49,7 @@ export function FinanceOverviewPage() {
     <div className="space-y-6">
       <PageHeader
         title="Finance"
-        description="Live totals from MySQL. Flutterwave stays off until sandbox keys are set. SWIFT stays unpaid until finance confirms funds."
+        description="Live totals from MySQL. Flutterwave is recorded when the provider confirms it. SWIFT stays unpaid until finance confirms funds."
       />
       {query.isLoading && <Skeleton className="h-36" />}
       {query.isError && <ErrorState description="Unable to load finance totals." onRetry={() => void query.refetch()} />}

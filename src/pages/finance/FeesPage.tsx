@@ -27,6 +27,7 @@ interface Fee {
   currency: string;
   amount: number | string;
   is_published: boolean | number;
+  is_active?: boolean | number;
   is_recommended: boolean | number;
   display_order: number;
 }
@@ -169,6 +170,7 @@ export function FeesPage() {
         <div className="grid gap-4 lg:grid-cols-3">
           {fees.map((fee) => {
             const recommended = Boolean(fee.is_recommended);
+            const inactive = fee.is_active === false || fee.is_active === 0;
             return (
               <article
                 key={fee.id}
@@ -188,7 +190,9 @@ export function FeesPage() {
                       Recommended
                     </Badge>
                   ) : (
-                    <Badge tone={fee.is_published ? 'success' : 'warning'}>{fee.is_published ? 'Published' : 'Draft'}</Badge>
+                    <Badge tone={inactive ? 'neutral' : fee.is_published ? 'success' : 'warning'}>
+                      {inactive ? 'Inactive' : fee.is_published ? 'Published' : 'Draft'}
+                    </Badge>
                   )}
                 </div>
                 <p className="mt-4 font-display text-3xl font-semibold tabular">{formatMoney(fee.currency, fee.amount)}</p>

@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { login } from '@/services/auth/authService';
 import { useAuthStore } from '@/stores/authStore';
 import { ApiClientError } from '@/services/api/client';
+import { adminStatusLabel, useServerReadiness } from '@/hooks/useServerReadiness';
 
 const schema = z.object({
   email: z.string().email('Enter a valid email address.'),
@@ -24,6 +25,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const setUser = useAuthStore((state) => state.setUser);
   const [error, setError] = useState<string | null>(null);
+  const { ready, status, retry } = useServerReadiness();
   const [showPassword, setShowPassword] = useState(false);
   const {
     register,
@@ -48,6 +50,17 @@ export function LoginPage() {
         <h1 className="font-display text-xl font-semibold">Sign in</h1>
         <p className="mt-1 text-sm text-fg-secondary">Programme administration only. Accounts are invite-only.</p>
         <form className="mt-6 space-y-4" onSubmit={handleSubmit(onSubmit)}>
+          <p className="text-xs text-fg-secondary" role="status">
+            System status: {adminStatusLabel(status, ready)}
+            {!ready ? (
+              <>
+                {' '}
+                <button type="button" className="text-primary underline" onClick={() => void retry()}>
+                  Retry connection
+                </button>
+              </>
+            ) : null}
+          </p>
           {error && <p className="rounded-md bg-error/10 px-3 py-2 text-sm text-error">{error}</p>}
           <div>
             <Label htmlFor="email">Email</Label>

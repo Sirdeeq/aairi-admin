@@ -8,6 +8,7 @@ import { initTheme } from '@/features/theme/useThemeStore';
 import { ApiClientError } from '@/services/api/client';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/feedback/toaster';
+import { ServerReadinessProvider } from '@/context/ServerReadinessContext';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -52,12 +53,14 @@ export function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
-        <Toaster />
-      </TooltipProvider>
+      <ServerReadinessProvider>
+        <TooltipProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+          <Toaster />
+        </TooltipProvider>
+      </ServerReadinessProvider>
     </QueryClientProvider>
   );
 }

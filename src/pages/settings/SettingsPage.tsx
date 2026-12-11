@@ -11,6 +11,7 @@ import { ErrorState } from '@/components/feedback/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/stores/toastStore';
 import type { ThemeMode } from '@/types/auth';
+import { adminStatusLabel, useServerReadiness } from '@/hooks/useServerReadiness';
 
 interface SettingsPayload {
   settings: {
@@ -21,6 +22,7 @@ interface SettingsPayload {
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
+  const readiness = useServerReadiness();
   const query = useQuery({
     queryKey: ['settings'],
     queryFn: () => apiRequest<SettingsPayload>('/admin/settings'),
@@ -62,6 +64,33 @@ export function SettingsPage() {
       />
       {query.isLoading && <Skeleton className="h-64" />}
       {query.isError && <ErrorState description="Unable to load settings." onRetry={() => void query.refetch()} />}
+      <Card>
+        <h2 className="font-display text-base font-semibold">System status</h2>
+        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-fg-secondary">Backend</dt>
+            <dd>{adminStatusLabel(readiness.status, readiness.ready)}</dd>
+          </div>
+          <div>
+            <dt className="text-fg-secondary">Database</dt>
+            <dd>{readiness.database === 'connected' ? 'Ready' : readiness.database === 'disconnected' ? 'Unavailable' : 'Unknown'}</dd>
+          </div>
+          <div>
+            <dt className="text-fg-secondary">Last successful connection</dt>
+            <dd>{readiness.lastSuccessAt ? new Date(readiness.lastSuccessAt).toLocaleString() : 'Not yet'}</dd>
+          </div>
+          <div>
+            <dt className="text-fg-secondary">Latest health-check time</dt>
+            <dd>{readiness.lastLatencyMs != null ? `${readiness.lastLatencyMs} ms` : '—'}</dd>
+          </div>
+        </dl>
+        {readiness.lastError ? <p className="mt-3 text-sm text-fg-secondary">{readiness.lastError}</p> : null}
+        <div className="mt-4">
+          <Button type="button" variant="outline" onClick={() => void readiness.retry()}>
+            Retry connection
+          </Button>
+        </div>
+      </Card>
       {query.data && (
         <Card>
           <form

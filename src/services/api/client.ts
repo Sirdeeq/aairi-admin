@@ -1,4 +1,5 @@
 import type { ApiErrorBody, ApiSuccessBody } from '@/types/auth';
+import { serverReadiness } from '@/services/api/serverReadiness';
 
 export class ApiClientError extends Error {
   readonly status: number;
@@ -21,6 +22,18 @@ export async function apiRequest<T>(
   path: string,
   options: { method?: string; body?: unknown } = {},
 ): Promise<T> {
+  const method = (options.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    const ready = await serverReadiness.ensureReady();
+    if (!ready) {
+      throw new ApiClientError(
+        'The administration service is not ready. Your work has not been submitted. Please retry.',
+        503,
+        'BACKEND_NOT_READY',
+      );
+    }
+  }
+
   const response = await fetch(`${getApiBaseUrl()}${path}`, {
     method: options.method ?? 'GET',
     credentials: 'include',
