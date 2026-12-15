@@ -14,7 +14,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/stores/toastStore';
-import { getApiBaseUrl } from '@/services/api/client';
+import { ApiClientError, getApiBaseUrl } from '@/services/api/client';
 import { cn } from '@/lib/utils';
 
 const MAX_GALLERY_IMAGES = 20;
@@ -81,6 +81,14 @@ export function ContentEditorPage() {
   const [rowVersion, setRowVersion] = useState<number | undefined>();
   const [uploading, setUploading] = useState(false);
   const hydratedId = useRef<number | 'new' | null>(null);
+  const rowVersionRef = useRef<number | undefined>(undefined);
+
+  function applyRowVersion(version: number | undefined) {
+    if (version === undefined || Number.isNaN(Number(version))) return;
+    const next = Number(version);
+    rowVersionRef.current = next;
+    setRowVersion(next);
+  }
 
   useEffect(() => {
     if (isNew) {
@@ -120,7 +128,7 @@ export function ContentEditorPage() {
     setDocumentAssetId(Number.isFinite(loadedDocumentId) && loadedDocumentId > 0 ? loadedDocumentId : null);
     setDocumentFileName(null);
     setScheduledAt(item.scheduledAt ? utcInputValue(new Date(item.scheduledAt)) : '');
-    setRowVersion(Number(item.rowVersion));
+    applyRowVersion(Number(item.rowVersion));
   }, [existing.data, isNew]);
 
   const payload = useMemo(
@@ -170,12 +178,29 @@ export function ContentEditorPage() {
     ],
   );
 
+  async function persistDraft() {
+    const withVersion = () => ({
+      ...payload,
+      ...(rowVersionRef.current !== undefined ? { rowVersion: rowVersionRef.current } : {}),
+    });
+    try {
+      return await saveContent(withVersion(), numericId);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.code === 'VERSION_CONFLICT' && numericId) {
+        const latest = await getContent(numericId);
+        applyRowVersion(latest.item?.rowVersion);
+        return saveContent(withVersion(), numericId);
+      }
+      throw err;
+    }
+  }
+
   const save = useMutation({
-    mutationFn: () => saveContent(payload, numericId),
+    mutationFn: persistDraft,
     onSuccess: (data) => {
       setSaveState(`Saved ${new Date().toLocaleTimeString()}`);
       toast({ tone: 'success', title: 'Draft saved' });
-      if (data.item?.rowVersion !== undefined) setRowVersion(Number(data.item.rowVersion));
+      applyRowVersion(data.item?.rowVersion);
       if (data.item?.id) hydratedId.current = data.item.id;
       void queryClient.invalidateQueries({ queryKey: ['cms-content'] });
       if (isNew && data.item?.id) navigate(`/content/${data.item.id}`, { replace: true });
@@ -185,21 +210,24 @@ export function ContentEditorPage() {
 
   const publish = useMutation({
     mutationFn: async () => {
-      const saved = await saveContent(payload, numericId);
+      const saved = await persistDraft();
+      applyRowVersion(saved.item?.rowVersion);
       const idToUse = numericId || saved.item.id;
-      await contentAction(idToUse, 'publish');
+      const published = await contentAction(idToUse, 'publish');
+      applyRowVersion(published?.item?.rowVersion);
       return idToUse;
     },
     onSuccess: async (id) => {
-      toast({ tone: 'success', title: 'Published' });
+      toast({ tone: 'success', title: existing.data?.item?.status === 'published' ? 'Published update live' : 'Published' });
       try {
         const latest = await getContent(id);
-        if (latest.item?.rowVersion !== undefined) setRowVersion(Number(latest.item.rowVersion));
+        applyRowVersion(latest.item?.rowVersion);
         if (latest.item?.id) hydratedId.current = latest.item.id;
       } catch {
-        setRowVersion((current) => (current === undefined ? current : current + 1));
+        /* version already applied from the publish response */
       }
       void queryClient.invalidateQueries({ queryKey: ['cms-content'] });
+      void queryClient.invalidateQueries({ queryKey: ['cms-item', id] });
     },
     onError: (err) => toast({ tone: 'error', title: err instanceof Error ? err.message : 'Publish failed' }),
   });
@@ -308,7 +336,11 @@ export function ContentEditorPage() {
               {save.isPending ? 'Saving…' : 'Save draft'}
             </Button>
             <Button type="button" onClick={() => publish.mutate()} disabled={publish.isPending || !canSave}>
-              {publish.isPending ? 'Publishing…' : 'Publish'}
+              {publish.isPending
+                ? 'Publishing…'
+                : existing.data?.item?.status === 'published'
+                  ? 'Update published'
+                  : 'Publish'}
             </Button>
           </div>
         }

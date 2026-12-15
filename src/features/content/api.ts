@@ -37,7 +37,10 @@ export function saveContent(body: Record<string, unknown>, id?: number) {
 }
 
 export function contentAction(id: number, action: string, body?: Record<string, unknown>) {
-  return apiRequest(`/admin/content/${id}/${action}`, { method: 'POST', body });
+  return apiRequest<{ item?: { id: number; rowVersion?: number; status?: string } }>(
+    `/admin/content/${id}/${action}`,
+    { method: 'POST', body },
+  );
 }
 
 export function trashContent(id: number) {
