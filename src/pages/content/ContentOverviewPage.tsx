@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MoreHorizontal, Newspaper, Plus } from 'lucide-react';
 import { contentAction, getOverview, listContent, trashContent } from '@/features/content/api';
+import { apiRequest } from '@/services/api/client';
 import { CONTENT_TYPE_LABEL, STATUS_TONE, type ContentStatus, type ContentType } from '@/features/content/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { Kpi, KpiGrid } from '@/components/shared/kpi';
@@ -122,6 +123,7 @@ function ContentItems({
   onFilter: (key: 'type' | 'status', value: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const canAnalytics = useAuthStore((state) => state.hasPermission('analytics.read'));
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const trashOnly = status === 'trash';
@@ -151,6 +153,19 @@ function ContentItems({
     onError: (err) => toast({ tone: 'error', title: err instanceof Error ? err.message : 'Action failed' }),
   });
 
+  const engagement = useQuery({
+    queryKey: ['analytics-content-aairi'],
+    enabled: canAnalytics,
+    queryFn: () =>
+      apiRequest<{ items: Array<{ id: number; views: number; likes: number; downloads: number }> }>(
+        '/admin/analytics/content?property=aairi&range=12m',
+      ),
+  });
+  const statsById = useMemo(() => {
+    const map = new Map<number, { views: number; likes: number; downloads: number }>();
+    (engagement.data?.items || []).forEach((item) => map.set(item.id, item));
+    return map;
+  }, [engagement.data]);
   const items = query.data?.items ?? [];
   const totals = overview.data?.totals;
   const newType = useMemo(() => type || 'article', [type]);
@@ -237,6 +252,9 @@ function ContentItems({
               <TableHead>Title</TableHead>
               <TableHead>Type</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead>Views</TableHead>
+              <TableHead>Likes</TableHead>
+              <TableHead>Downloads</TableHead>
               <TableHead>Updated</TableHead>
               <TableHead />
             </TableRow>
@@ -254,6 +272,9 @@ function ContentItems({
                 <TableCell>
                   <Badge tone={STATUS_TONE[item.status as ContentStatus]}>{formatStatus(item.status)}</Badge>
                 </TableCell>
+                <TableCell>{statsById.get(item.id)?.views ?? 0}</TableCell>
+                <TableCell>{statsById.get(item.id)?.likes ?? 0}</TableCell>
+                <TableCell>{statsById.get(item.id)?.downloads ?? 0}</TableCell>
                 <TableCell className="text-fg-secondary">{formatDateTime(item.updatedAt)}</TableCell>
                 <TableCell className="text-right">
                   <DropdownMenu>

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Eye, EyeOff, Handshake, Plus } from 'lucide-react';
-import { apiRequest } from '@/services/api/client';
+import { apiRequest, getApiBaseUrl } from '@/services/api/client';
+import { MediaDropzone } from '@/features/content/MediaDropzone';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -80,6 +81,33 @@ const emptyForm = {
   education: '',
 };
 
+function partnerPreviewUrl(path?: string | null) {
+  if (!path) return null;
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  if (path.startsWith('/api/v1/')) {
+    return `${getApiBaseUrl().replace(/\/api\/v1$/, '')}${path}`;
+  }
+  const site = import.meta.env.VITE_PUBLIC_SITE_URL || 'http://localhost:5173';
+  return `${String(site).replace(/\/+$/, '')}${path}`;
+}
+
+async function uploadPartnerImage(file: File) {
+  const response = await fetch(`${getApiBaseUrl()}/admin/partners/upload`, {
+    method: 'POST',
+    credentials: 'include',
+    body: (() => {
+      const form = new FormData();
+      form.append('file', file);
+      return form;
+    })(),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload?.success) {
+    throw new Error(payload?.error?.message || 'Image upload failed');
+  }
+  return String(payload.data.path);
+}
+
 function toPayload(form: typeof emptyForm) {
   return {
     slug: form.slug,
@@ -114,6 +142,26 @@ export function PartnersPage() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Partner | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  async function handleImage(kind: 'logo' | 'photo', file: File) {
+    const setUploading = kind === 'logo' ? setUploadingLogo : setUploadingPhoto;
+    setUploading(true);
+    try {
+      const path = await uploadPartnerImage(file);
+      setForm((current) => ({
+        ...current,
+        logoPath: kind === 'logo' ? path : current.logoPath,
+        photoPath: kind === 'photo' ? path : current.photoPath,
+      }));
+      toast({ tone: 'success', title: kind === 'logo' ? 'Logo uploaded' : 'Photo uploaded' });
+    } catch (err) {
+      toast({ tone: 'error', title: err instanceof Error ? err.message : 'Upload failed' });
+    } finally {
+      setUploading(false);
+    }
+  }
 
   const query = useQuery({
     queryKey: ['admin-partners'],
@@ -335,12 +383,26 @@ export function PartnersPage() {
                 <Input id="partner-website" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} />
               </div>
               <div>
-                <Label htmlFor="partner-logo">Logo path</Label>
-                <Input id="partner-logo" value={form.logoPath} onChange={(e) => setForm({ ...form, logoPath: e.target.value })} placeholder="/branding/partners/name.png" />
+                <Label className="font-extrabold text-fg">Logo</Label>
+                <MediaDropzone
+                  title="Upload partner logo"
+                  hint="JPEG, PNG, WebP or GIF. Used in the logo directory."
+                  previewUrl={partnerPreviewUrl(form.logoPath)}
+                  uploading={uploadingLogo}
+                  onFile={(file) => void handleImage('logo', file)}
+                  onClear={() => setForm({ ...form, logoPath: '' })}
+                />
               </div>
               <div>
-                <Label htmlFor="partner-photo">Photo path</Label>
-                <Input id="partner-photo" value={form.photoPath} onChange={(e) => setForm({ ...form, photoPath: e.target.value })} placeholder="/images/leadership/name.jpg" />
+                <Label className="font-extrabold text-fg">Photo</Label>
+                <MediaDropzone
+                  title="Upload partner photo"
+                  hint="Portrait or leadership photo. Used on Partner Profiles."
+                  previewUrl={partnerPreviewUrl(form.photoPath)}
+                  uploading={uploadingPhoto}
+                  onFile={(file) => void handleImage('photo', file)}
+                  onClear={() => setForm({ ...form, photoPath: '' })}
+                />
               </div>
               <div className="sm:col-span-2">
                 <Label htmlFor="partner-description">Short description</Label>
@@ -363,27 +425,43 @@ export function PartnersPage() {
               </label>
             </div>
 
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted">Profile details</p>
+            <p className="text-sm font-extrabold uppercase tracking-wider text-fg">Partner profile</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <Label htmlFor="partner-summary">Summary</Label>
+                <Label htmlFor="partner-summary" className="font-extrabold text-fg">Summary</Label>
                 <Textarea id="partner-summary" rows={2} value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} />
               </div>
               <div>
-                <Label htmlFor="partner-phone">Phone</Label>
+                <Label htmlFor="partner-phone" className="font-extrabold text-fg">Phone</Label>
                 <Input id="partner-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
               </div>
               <div>
-                <Label htmlFor="partner-address">Address</Label>
+                <Label htmlFor="partner-address" className="font-extrabold text-fg">Address</Label>
                 <Input id="partner-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
               </div>
               <div className="sm:col-span-2">
-                <Label htmlFor="partner-training">Training</Label>
+                <Label htmlFor="partner-training" className="font-extrabold text-fg">Training</Label>
                 <Textarea id="partner-training" rows={2} value={form.training} onChange={(e) => setForm({ ...form, training: e.target.value })} />
               </div>
               <div className="sm:col-span-2">
-                <Label htmlFor="partner-consulting">Consulting</Label>
+                <Label htmlFor="partner-consulting" className="font-extrabold text-fg">Consulting</Label>
                 <Textarea id="partner-consulting" rows={2} value={form.consulting} onChange={(e) => setForm({ ...form, consulting: e.target.value })} />
+              </div>
+              <div className="sm:col-span-2">
+                <Label htmlFor="partner-success" className="font-extrabold text-fg">Success</Label>
+                <Textarea id="partner-success" rows={2} value={form.success} onChange={(e) => setForm({ ...form, success: e.target.value })} />
+              </div>
+              <div className="sm:col-span-2">
+                <Label htmlFor="partner-skills" className="font-extrabold text-fg">Skills</Label>
+                <Textarea id="partner-skills" rows={2} value={form.skills} onChange={(e) => setForm({ ...form, skills: e.target.value })} />
+              </div>
+              <div className="sm:col-span-2">
+                <Label htmlFor="partner-awards" className="font-extrabold text-fg">Awards</Label>
+                <Textarea id="partner-awards" rows={2} value={form.awards} onChange={(e) => setForm({ ...form, awards: e.target.value })} />
+              </div>
+              <div className="sm:col-span-2">
+                <Label htmlFor="partner-education" className="font-extrabold text-fg">Education</Label>
+                <Textarea id="partner-education" rows={2} value={form.education} onChange={(e) => setForm({ ...form, education: e.target.value })} />
               </div>
             </div>
 
@@ -391,7 +469,7 @@ export function PartnersPage() {
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={save.isPending}>
+              <Button type="submit" disabled={save.isPending || uploadingLogo || uploadingPhoto}>
                 {save.isPending ? 'Saving…' : 'Save'}
               </Button>
             </div>

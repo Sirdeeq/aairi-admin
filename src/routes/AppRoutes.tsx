@@ -18,6 +18,8 @@ import { DashboardPage } from '@/pages/dashboard/DashboardPage';
 import { UsersPage } from '@/pages/users/UsersPage';
 import { AuditLogsPage } from '@/pages/audit-logs/AuditLogsPage';
 import { SettingsPage } from '@/pages/settings/SettingsPage';
+import { AnalyticsPage } from '@/pages/analytics/AnalyticsPage';
+import { PrivacyCookiesPage } from '@/pages/privacy/PrivacyCookiesPage';
 import { FinanceOverviewPage } from '@/pages/finance/FinanceOverviewPage';
 import { FeesPage } from '@/pages/finance/FeesPage';
 import { InvoicesPage } from '@/pages/finance/InvoicesPage';
@@ -52,6 +54,10 @@ export function AppRoutes() {
 
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<DashboardPage />} />
+        <Route element={<PermissionRoute permission="analytics.read" />}>
+          <Route path="/analytics" element={<AnalyticsPage />} />
+          <Route path="/privacy" element={<PrivacyCookiesPage />} />
+        </Route>
         <Route path="/access-denied" element={<AccessDeniedPage />} />
         <Route element={<PermissionRoute permission="applications.read" />}>
           <Route path="/applications" element={<ApplicationsPage />} />

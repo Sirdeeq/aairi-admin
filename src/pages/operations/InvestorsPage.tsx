@@ -44,6 +44,7 @@ export function InvestorsPage() {
               <TableHead>Type</TableHead>
               <TableHead>Forums</TableHead>
               <TableHead>Received</TableHead>
+              <TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -59,6 +60,14 @@ export function InvestorsPage() {
                 <TableCell>{item.investor_type}</TableCell>
                 <TableCell className="text-sm">{(item.forum_interest || []).join(', ')}</TableCell>
                 <TableCell className="text-fg-secondary">{formatDateTime(item.created_at)}</TableCell>
+                <TableCell className="text-right">
+                  <a
+                    className="text-sm text-primary hover:underline"
+                    href={`mailto:${encodeURIComponent(item.email)}?subject=${encodeURIComponent(`Response to Your Enquiry (${item.registration_code})`)}`}
+                  >
+                    Reply
+                  </a>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

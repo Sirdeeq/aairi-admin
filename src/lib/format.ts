@@ -3,7 +3,30 @@ export function formatMoney(currency: string, amount: number | string) {
 }
 
 export function formatStatus(value: string) {
-  return value.replaceAll('_', ' ');
+  const labels: Record<string, string> = {
+    received: 'Submitted',
+    under_review: 'Under Review',
+    information_required: 'Additional Information Required',
+    shortlisted: 'Shortlisted',
+    approved: 'Approved',
+    not_selected: 'Rejected',
+    unpaid: 'Unpaid',
+    pending: 'Pending',
+    initiated: 'Pending',
+    awaiting_proof: 'Awaiting Bank Transfer Verification',
+    awaiting_verification: 'Awaiting Bank Transfer Verification',
+    verified: 'Paid',
+    paid: 'Paid',
+    failed: 'Failed',
+    rejected: 'Rejected',
+    refunded: 'Refunded',
+    in_progress: 'In progress',
+    new: 'New',
+    read: 'Read',
+    replied: 'Replied',
+    resolved: 'Resolved',
+  };
+  return labels[value] || value.replaceAll('_', ' ');
 }
 
 export function formatDateTime(value: string | Date | null | undefined) {

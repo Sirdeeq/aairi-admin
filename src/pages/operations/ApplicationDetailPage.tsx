@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/services/api/client';
 import { PageHeader } from '@/components/shared/page-header';
@@ -6,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/feedback/error-state';
 import { formatDateTime, formatMoney, formatStatus } from '@/lib/format';
 import { toast } from '@/stores/toastStore';
@@ -42,10 +45,34 @@ interface Detail {
     amountReceived: number | string | null;
     expectedAmount: number | string;
     currency: string;
+    providerTxId?: string | null;
     receiptNumber: string | null;
     collectedAt: string | null;
   }>;
+  bankTransfers?: Array<{
+    id: number;
+    reviewStatus: string;
+    attemptReference: string;
+    senderAccountName: string;
+    sendingBank: string;
+    declaredAmount: number | string;
+    declaredCurrency: string;
+    verifiedBy: string | null;
+    verifiedAt: string | null;
+    reviewNotes: string | null;
+    createdAt: string;
+  }>;
+  notes?: Array<{ id: number; body: string; created_at: string; actor_name: string | null }>;
+  history?: Array<{
+    id: number;
+    from_status: string | null;
+    to_status: string;
+    created_at: string;
+    actor_name: string | null;
+  }>;
 }
+
+const APPLICATION_STATUSES = ['received', 'under_review', 'information_required', 'shortlisted', 'approved', 'not_selected'];
 
 function valueText(value: unknown): string {
   if (value == null || value === '') return '—';
@@ -75,7 +102,9 @@ function SectionBlock({ title, data }: { title: string; data: unknown }) {
 export function ApplicationDetailPage() {
   const { id } = useParams();
   const queryClient = useQueryClient();
+  const [note, setNote] = useState('');
   const canStatus = useAuthStore((s) => s.hasPermission('applications.status'));
+  const canNotes = useAuthStore((s) => s.hasPermission('applications.notes'));
   const query = useQuery({
     queryKey: ['operations-application', id],
     queryFn: () => apiRequest<Detail>(`/admin/applications/${id}`),
@@ -85,16 +114,25 @@ export function ApplicationDetailPage() {
   const statusMutation = useMutation({
     mutationFn: (status: string) => apiRequest(`/admin/applications/${id}/status`, { method: 'PATCH', body: { status } }),
     onSuccess: () => {
-      toast({ tone: 'success', title: 'Status updated' });
+      toast({ tone: 'success', title: 'Application status updated' });
       void queryClient.invalidateQueries({ queryKey: ['operations-application', id] });
       void queryClient.invalidateQueries({ queryKey: ['operations-applications'] });
+    },
+  });
+
+  const noteMutation = useMutation({
+    mutationFn: () => apiRequest(`/admin/applications/${id}/notes`, { method: 'POST', body: { body: note.trim() } }),
+    onSuccess: () => {
+      setNote('');
+      toast({ tone: 'success', title: 'Note saved' });
+      void queryClient.invalidateQueries({ queryKey: ['operations-application', id] });
     },
   });
 
   if (query.isError) return <ErrorState description="Unable to load this application." onRetry={() => void query.refetch()} />;
   if (!query.data) return <p className="text-sm text-fg-secondary">Loading…</p>;
 
-  const { item, plan, invoices, payments = [] } = query.data;
+  const { item, plan, invoices, payments = [], bankTransfers = [], notes = [], history = [] } = query.data;
   const payload = item.payload || {};
   const paid = invoices.some((row) => row.status === 'paid');
 
@@ -110,12 +148,12 @@ export function ApplicationDetailPage() {
         }
       />
       <div className="flex flex-wrap items-center gap-3">
-        <Badge tone={paid ? 'success' : 'warning'}>{paid ? 'Paid' : 'Unpaid'}</Badge>
-        <Badge>{formatStatus(item.status)}</Badge>
+        <Badge tone={paid ? 'success' : 'warning'}>{paid ? 'Payment: Paid' : `Payment: ${formatStatus(invoices[0]?.status || 'unpaid')}`}</Badge>
+        <Badge>Application: {formatStatus(item.status)}</Badge>
         <span className="text-sm text-fg-secondary">{formatDateTime(item.createdAt)}</span>
         {canStatus && (
-          <Select value={item.status} onChange={(e) => statusMutation.mutate(e.target.value)} className="w-48">
-            {['received', 'under_review', 'shortlisted', 'not_selected'].map((value) => (
+          <Select value={item.status} onChange={(e) => statusMutation.mutate(e.target.value)} className="w-64">
+            {APPLICATION_STATUSES.map((value) => (
               <option key={value} value={value}>
                 {formatStatus(value)}
               </option>
@@ -158,9 +196,63 @@ export function ApplicationDetailPage() {
                   ? ` · ${formatMoney(payment.currency, payment.amountReceived)}`
                   : ` · ${formatMoney(payment.currency, payment.expectedAmount)}`}
                 {payment.collectedAt ? ` · ${formatDateTime(payment.collectedAt)}` : ''}
+                {payment.providerTxId ? ` · Flutterwave ${payment.providerTxId}` : ''}
               </li>
             ))}
           </ul>
+        )}
+        {bankTransfers.length > 0 && (
+          <div className="mt-4 space-y-2 border-t border-border pt-3 text-sm">
+            <p className="font-medium">Direct bank transfers</p>
+            {bankTransfers.map((row) => (
+              <p key={row.id}>
+                {row.attemptReference} · {row.senderAccountName} · {row.sendingBank} · {formatStatus(row.reviewStatus)}
+                {row.verifiedBy ? ` · verified by ${row.verifiedBy}` : ''}
+                {row.verifiedAt ? ` · ${formatDateTime(row.verifiedAt)}` : ''}
+              </p>
+            ))}
+            <Button asChild variant="outline" size="sm">
+              <Link to="/finance/bank-transfers">Review bank transfer evidence</Link>
+            </Button>
+          </div>
+        )}
+      </Card>
+      <Card>
+        <h2 className="font-display text-sm font-semibold">Application history</h2>
+        {history.length === 0 ? (
+          <p className="mt-2 text-sm text-fg-secondary">No status changes recorded yet.</p>
+        ) : (
+          <ul className="mt-3 space-y-2 text-sm">
+            {history.map((entry) => (
+              <li key={entry.id}>
+                {formatStatus(entry.from_status || 'received')} → {formatStatus(entry.to_status)} · {entry.actor_name || 'Staff'} ·{' '}
+                {formatDateTime(entry.created_at)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <Card>
+        <h2 className="font-display text-sm font-semibold">Internal notes</h2>
+        {notes.length === 0 ? <p className="mt-2 text-sm text-fg-secondary">No internal notes yet.</p> : null}
+        <ul className="mt-3 space-y-3">
+          {notes.map((entry) => (
+            <li key={entry.id} className="rounded-md border border-border p-3 text-sm">
+              <p className="text-xs text-fg-secondary">
+                {formatDateTime(entry.created_at)} · {entry.actor_name || 'Staff'}
+              </p>
+              <p className="mt-1 whitespace-pre-wrap">{entry.body}</p>
+            </li>
+          ))}
+        </ul>
+        {canNotes && (
+          <div className="mt-4 space-y-2">
+            <Label htmlFor="app-note">Add a note</Label>
+            <Textarea id="app-note" rows={4} value={note} onChange={(e) => setNote(e.target.value)} />
+            <Button type="button" disabled={note.trim().length < 2 || noteMutation.isPending} onClick={() => noteMutation.mutate()}>
+              Save note
+            </Button>
+          </div>
         )}
       </Card>
       {Object.entries(payload)

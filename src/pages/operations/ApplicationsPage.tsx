@@ -49,7 +49,7 @@ export function ApplicationsPage() {
         <Input placeholder="Search reference, enterprise or email" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm" />
         <Select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All statuses</option>
-          {['received', 'under_review', 'shortlisted', 'not_selected'].map((value) => (
+          {['received', 'under_review', 'information_required', 'shortlisted', 'approved', 'not_selected'].map((value) => (
             <option key={value} value={value}>
               {formatStatus(value)}
             </option>

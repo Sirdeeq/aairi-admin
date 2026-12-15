@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -40,19 +41,42 @@ function mailtoHref(to: string, subject: string, body: string) {
   return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
+const ENQUIRY_CATEGORIES = [
+  'General enquiry',
+  'Investor enquiry',
+  'Strategic partnership',
+  'Sponsorship',
+  'Media enquiry',
+  'Agribusiness application',
+  'Bootcamp enquiry',
+  'Awards and recognition',
+];
+
+const ENQUIRY_STATUSES = ['new', 'read', 'in_progress', 'replied', 'resolved'];
+
 export function EnquiriesPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('');
+  const [status, setStatus] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [openId, setOpenId] = useState<number | null>(null);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
 
   const query = useQuery({
-    queryKey: ['operations-enquiries', search],
-    queryFn: () =>
-      apiRequest<{ items: Enquiry[]; mailConfigured?: boolean }>(
-        `/admin/enquiries?search=${encodeURIComponent(search)}`,
-      ),
+    queryKey: ['operations-enquiries', search, category, status, from, to],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (search) params.set('search', search);
+      if (category) params.set('category', category);
+      if (status) params.set('status', status);
+      if (from) params.set('from', from);
+      if (to) params.set('to', to);
+      params.set('pageSize', '50');
+      return apiRequest<{ items: Enquiry[]; mailConfigured?: boolean }>(`/admin/enquiries?${params.toString()}`);
+    },
   });
   const items = query.data?.items ?? [];
 
@@ -68,7 +92,7 @@ export function EnquiriesPage() {
   const mailConfigured = detail.data?.mailConfigured ?? query.data?.mailConfigured ?? false;
 
   const defaultSubject = useMemo(
-    () => (item ? `Re: AAIRI enquiry ${item.enquiry_code}` : ''),
+    () => (item ? `Response to Your Enquiry (${item.enquiry_code})` : ''),
     [item],
   );
   const quotedBody = useMemo(() => {
@@ -87,9 +111,19 @@ export function EnquiriesPage() {
 
   function openEnquiry(row: Enquiry) {
     setOpenId(row.id);
-    setSubject(`Re: AAIRI enquiry ${row.enquiry_code}`);
+    setSubject(`Response to Your Enquiry (${row.enquiry_code})`);
     setBody(`Dear ${row.full_name},\n\nThank you for contacting AAIRI.\n\n\nKind regards,\nAAIRI Secretariat`);
   }
+
+  const statusMutation = useMutation({
+    mutationFn: (next: string) =>
+      apiRequest(`/admin/enquiries/${openId}/status`, { method: 'PATCH', body: { status: next } }),
+    onSuccess: () => {
+      toast({ tone: 'success', title: 'Enquiry status updated' });
+      void queryClient.invalidateQueries({ queryKey: ['operations-enquiry', openId] });
+      void queryClient.invalidateQueries({ queryKey: ['operations-enquiries'] });
+    },
+  });
 
   const reply = useMutation({
     mutationFn: (via?: 'mailto') =>
@@ -100,8 +134,11 @@ export function EnquiriesPage() {
     onSuccess: (data) => {
       toast({
         tone: 'success',
-        title: data.delivery === 'sent' ? 'Reply emailed' : 'Reply saved',
-        description: data.delivery === 'sent' ? `Sent to ${data.to}` : 'Open your mail app if SMTP is not configured.',
+        title: data.delivery === 'sent' ? 'Reply emailed' : 'Opened in your email app',
+        description:
+          data.delivery === 'sent'
+            ? `Sent to ${data.to}`
+            : `Your email application should open addressed to ${data.to}. The dashboard has not sent this message.`,
       });
       void queryClient.invalidateQueries({ queryKey: ['operations-enquiry', openId] });
       void queryClient.invalidateQueries({ queryKey: ['operations-enquiries'] });
@@ -130,8 +167,28 @@ export function EnquiriesPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Enquiries" description="Contact forms submitted on the AAIRI website. Open an item to read it in full and reply to the sender." />
-      <Input placeholder="Search name, email or code" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm" />
+      <PageHeader title="Enquiries" description="Contact forms submitted on the AAIRI and ACL websites. Open an item to read the full submission and reply from your email application." />
+      <div className="flex flex-wrap gap-2">
+        <Input placeholder="Search name, email or reference" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm" />
+        <Select value={category} onChange={(e) => setCategory(e.target.value)} className="w-52">
+          <option value="">All types</option>
+          {ENQUIRY_CATEGORIES.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </Select>
+        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-40">
+          <option value="">All statuses</option>
+          {ENQUIRY_STATUSES.map((value) => (
+            <option key={value} value={value}>
+              {formatStatus(value)}
+            </option>
+          ))}
+        </Select>
+        <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
+        <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
+      </div>
       {items.length === 0 ? (
         <EmptyState icon={ScrollText} title="No enquiries yet" description="Public contact submissions appear here." />
       ) : (
@@ -142,6 +199,7 @@ export function EnquiriesPage() {
               <TableHead>From</TableHead>
               <TableHead>Category</TableHead>
               <TableHead>Message</TableHead>
+              <TableHead>Status</TableHead>
               <TableHead>Received</TableHead>
               <TableHead />
             </TableRow>
@@ -149,20 +207,22 @@ export function EnquiriesPage() {
           <TableBody>
             {items.map((row) => (
               <TableRow key={row.id}>
-                <TableCell className="font-medium">
-                  {row.enquiry_code}
-                  {row.status ? (
-                    <Badge className="mt-1" tone={row.status === 'replied' ? 'success' : row.status === 'read' ? 'info' : 'neutral'}>
-                      {formatStatus(row.status)}
-                    </Badge>
-                  ) : null}
-                </TableCell>
+                <TableCell className="font-medium">{row.enquiry_code}</TableCell>
                 <TableCell>
                   {row.full_name}
                   <p className="text-xs text-fg-secondary">{row.email}</p>
                 </TableCell>
                 <TableCell>{row.category}</TableCell>
                 <TableCell className="max-w-md truncate text-sm">{row.message}</TableCell>
+                <TableCell>
+                  {row.status ? (
+                    <Badge tone={row.status === 'resolved' || row.status === 'replied' ? 'success' : row.status === 'read' || row.status === 'in_progress' ? 'info' : 'neutral'}>
+                      {formatStatus(row.status)}
+                    </Badge>
+                  ) : (
+                    '—'
+                  )}
+                </TableCell>
                 <TableCell className="text-fg-secondary">{formatDateTime(row.created_at)}</TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-2">
@@ -209,6 +269,26 @@ export function EnquiriesPage() {
                   <dt className="text-xs uppercase tracking-wide text-fg-secondary">Received</dt>
                   <dd className="mt-1">{formatDateTime(item.created_at)}</dd>
                 </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-fg-secondary">Reference</dt>
+                  <dd className="mt-1">{item.enquiry_code}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-fg-secondary">Status</dt>
+                  <dd className="mt-1">
+                    <Select
+                      value={item.status || 'new'}
+                      onChange={(e) => statusMutation.mutate(e.target.value)}
+                      className="w-full"
+                    >
+                      {ENQUIRY_STATUSES.map((value) => (
+                        <option key={value} value={value}>
+                          {formatStatus(value)}
+                        </option>
+                      ))}
+                    </Select>
+                  </dd>
+                </div>
               </dl>
               <div>
                 <p className="text-xs uppercase tracking-wide text-fg-secondary">Message</p>
@@ -241,18 +321,19 @@ export function EnquiriesPage() {
                   <Textarea id="reply-body" rows={8} value={body} onChange={(e) => setBody(e.target.value)} />
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" onClick={() => void sendReply()} disabled={reply.isPending || body.trim().length < 2}>
-                    {mailConfigured ? 'Send email' : 'Save and send'}
+                  <Button type="button" onClick={openMailApp} disabled={body.trim().length < 2}>
+                    Reply in email app
                   </Button>
-                  <Button type="button" variant="outline" onClick={openMailApp} disabled={body.trim().length < 2}>
-                    Open in email app
-                  </Button>
+                  {mailConfigured ? (
+                    <Button type="button" variant="outline" onClick={() => void sendReply()} disabled={reply.isPending || body.trim().length < 2}>
+                      Send from AAIRI (SMTP)
+                    </Button>
+                  ) : null}
                 </div>
-                {!mailConfigured && (
-                  <p className="text-[11px] text-muted">
-                    SMTP is not set on the API yet. Send from AAIRI still logs the reply; use Open in email app to message {item.email} now. Set SMTP_HOST and MAIL_FROM on Render to send from the server.
-                  </p>
-                )}
+                <p className="text-[11px] text-muted">
+                  Reply opens your default email application with {item.email} and reference {item.enquiry_code} already filled in. That is not an email sent by this dashboard
+                  {mailConfigured ? '. SMTP send remains available when credentials are configured.' : '. Configure SMTP_HOST and MAIL_FROM later to send from the server without changing this screen.'}
+                </p>
               </div>
             </div>
           )}

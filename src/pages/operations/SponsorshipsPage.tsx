@@ -43,6 +43,7 @@ export function SponsorshipsPage() {
               <TableHead>Focus</TableHead>
               <TableHead>Message</TableHead>
               <TableHead>Received</TableHead>
+              <TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -58,6 +59,14 @@ export function SponsorshipsPage() {
                 <TableCell>{item.focus_area}</TableCell>
                 <TableCell className="max-w-md whitespace-pre-wrap text-sm">{item.message}</TableCell>
                 <TableCell className="text-fg-secondary">{formatDateTime(item.created_at)}</TableCell>
+                <TableCell className="text-right">
+                  <a
+                    className="text-sm text-primary hover:underline"
+                    href={`mailto:${encodeURIComponent(item.email)}?subject=${encodeURIComponent(`Response to Your Enquiry (${item.sponsorship_code})`)}`}
+                  >
+                    Reply
+                  </a>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

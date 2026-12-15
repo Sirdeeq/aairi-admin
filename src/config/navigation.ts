@@ -34,7 +34,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: 'Overview',
     items: [
       { label: 'Dashboard', href: '/', icon: LayoutDashboard },
-      { label: 'Analytics', href: '/#analytics', icon: ChartNoAxesCombined },
+      { label: 'Analytics', href: '/analytics', icon: ChartNoAxesCombined, permission: 'analytics.read' },
     ],
   },
   {
@@ -68,6 +68,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Users', href: '/users', icon: Users, permission: 'users.manage' },
       { label: 'Audit log', href: '/audit-logs', icon: Shield, permission: 'audit.read' },
+      { label: 'Privacy & cookies', href: '/privacy', icon: Shield, permission: 'analytics.read' },
       { label: 'Settings', href: '/settings', icon: Settings, permission: 'settings.manage' },
     ],
   },
