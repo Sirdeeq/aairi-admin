@@ -203,7 +203,7 @@ export function ContentEditorPage() {
       applyRowVersion(data.item?.rowVersion);
       if (data.item?.id) hydratedId.current = data.item.id;
       void queryClient.invalidateQueries({ queryKey: ['cms-content'] });
-      if (isNew && data.item?.id) navigate(`/content/${data.item.id}`, { replace: true });
+      navigate('/content');
     },
     onError: (err) => toast({ tone: 'error', title: err instanceof Error ? err.message : 'Save failed' }),
   });
@@ -219,15 +219,9 @@ export function ContentEditorPage() {
     },
     onSuccess: async (id) => {
       toast({ tone: 'success', title: existing.data?.item?.status === 'published' ? 'Published update live' : 'Published' });
-      try {
-        const latest = await getContent(id);
-        applyRowVersion(latest.item?.rowVersion);
-        if (latest.item?.id) hydratedId.current = latest.item.id;
-      } catch {
-        /* version already applied from the publish response */
-      }
       void queryClient.invalidateQueries({ queryKey: ['cms-content'] });
       void queryClient.invalidateQueries({ queryKey: ['cms-item', id] });
+      navigate('/content');
     },
     onError: (err) => toast({ tone: 'error', title: err instanceof Error ? err.message : 'Publish failed' }),
   });
