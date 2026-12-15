@@ -44,6 +44,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Enquiries', href: '/enquiries', icon: ScrollText, permission: 'enquiries.read' },
       { label: 'Investors', href: '/investors', icon: Handshake, permission: 'investors.read' },
       { label: 'Sponsorships', href: '/sponsorships', icon: Landmark, permission: 'sponsorships.read' },
+      { label: 'Partners', href: '/partners', icon: Handshake, permission: 'partners.read' },
     ],
   },
   {

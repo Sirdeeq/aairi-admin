@@ -13,6 +13,7 @@ import { ApplicationDetailPage } from '@/pages/operations/ApplicationDetailPage'
 import { EnquiriesPage } from '@/pages/operations/EnquiriesPage';
 import { InvestorsPage } from '@/pages/operations/InvestorsPage';
 import { SponsorshipsPage } from '@/pages/operations/SponsorshipsPage';
+import { PartnersPage } from '@/pages/operations/PartnersPage';
 import { DashboardPage } from '@/pages/dashboard/DashboardPage';
 import { UsersPage } from '@/pages/users/UsersPage';
 import { AuditLogsPage } from '@/pages/audit-logs/AuditLogsPage';
@@ -64,6 +65,9 @@ export function AppRoutes() {
         </Route>
         <Route element={<PermissionRoute permission="sponsorships.read" />}>
           <Route path="/sponsorships" element={<SponsorshipsPage />} />
+        </Route>
+        <Route element={<PermissionRoute permission="partners.read" />}>
+          <Route path="/partners" element={<PartnersPage />} />
         </Route>
         <Route element={<PermissionRoute permission="content.read" />}>
           <Route path="/content" element={<ContentOverviewPage />} />

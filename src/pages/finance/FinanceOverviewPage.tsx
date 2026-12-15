@@ -27,7 +27,7 @@ function moneyLine(rows: CurrencyTotal[]) {
 }
 
 const LINKS = [
-  { href: '/finance/fees', label: 'Pricing plans', hint: 'Publish the three programme plans', icon: Banknote },
+  { href: '/finance/fees', label: 'Application fees', hint: 'Edit Early Bird, Minders and Regular dates', icon: Banknote },
   { href: '/finance/invoices', label: 'Invoices', hint: 'Issue checkout links for applications', icon: FileText },
   { href: '/finance/payments', label: 'Payments', hint: 'Flutterwave and SWIFT attempts', icon: Receipt },
   { href: '/finance/bank-transfers', label: 'Bank transfers', hint: 'Confirm funds from SWIFT proofs', icon: Landmark },

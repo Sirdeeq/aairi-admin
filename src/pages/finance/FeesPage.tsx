@@ -30,6 +30,8 @@ interface Fee {
   is_active?: boolean | number;
   is_recommended: boolean | number;
   display_order: number;
+  starts_on?: string | null;
+  ends_on?: string | null;
 }
 
 function parseFeatureLines(value: string) {
@@ -55,6 +57,8 @@ const emptyForm = {
   currency: 'USD',
   amount: '',
   displayOrder: '1',
+  startsOn: '',
+  endsOn: '',
   isRecommended: false,
 };
 
@@ -87,6 +91,8 @@ export function FeesPage() {
       currency: fee.currency,
       amount: String(fee.amount),
       displayOrder: String(fee.display_order ?? 0),
+      startsOn: String(fee.starts_on || '').slice(0, 10),
+      endsOn: String(fee.ends_on || '').slice(0, 10),
       isRecommended: Boolean(fee.is_recommended),
     });
     setOpen(true);
@@ -102,6 +108,8 @@ export function FeesPage() {
         currency: form.currency,
         amount: Number(form.amount),
         displayOrder: Number(form.displayOrder) || 0,
+        startsOn: form.startsOn || null,
+        endsOn: form.endsOn || null,
         isRecommended: form.isRecommended,
         isActive: true,
       };
@@ -138,8 +146,8 @@ export function FeesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Pricing plans"
-        description="These are the plans applicants pick on the public site. Publish them, and mark exactly one as recommended."
+        title="Call for Applications fees"
+        description="Three date windows, one live fee. Applicants do not pick a plan — payment uses the window that contains today. Edit amounts and dates here."
         actions={
           canManage ? (
             <Button type="button" onClick={startCreate}>
@@ -155,7 +163,7 @@ export function FeesPage() {
           <EmptyState
             icon={Banknote}
             title="No plans yet"
-            description="Create three plans, publish them, then mark one as recommended."
+            description="Create Early Bird, Minders, and Regular windows with start and end dates."
             action={
               canManage ? (
                 <Button type="button" onClick={startCreate}>
@@ -196,6 +204,11 @@ export function FeesPage() {
                   )}
                 </div>
                 <p className="mt-4 font-display text-3xl font-semibold tabular">{formatMoney(fee.currency, fee.amount)}</p>
+                {fee.starts_on && fee.ends_on ? (
+                  <p className="mt-1 text-sm text-primary">
+                    {String(fee.starts_on).slice(0, 10)} → {String(fee.ends_on).slice(0, 10)}
+                  </p>
+                ) : null}
                 {fee.description ? <p className="mt-2 text-sm text-fg-secondary">{fee.description}</p> : null}
                 <ul className="mt-4 flex-1 space-y-1.5 text-sm text-fg-secondary">
                   {(fee.features || []).map((feature) => (
@@ -253,7 +266,7 @@ export function FeesPage() {
                 placeholder="Growth"
                 required
               />
-              <FieldHint>Shown on the public pricing cards.</FieldHint>
+              <FieldHint>Shown as the live Call for Applications fee when this window is open.</FieldHint>
             </div>
             <div>
               <Label htmlFor="plan-slug">URL slug</Label>
@@ -304,6 +317,31 @@ export function FeesPage() {
                 />
               </div>
             </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="plan-starts">Window starts</Label>
+                <Input
+                  id="plan-starts"
+                  type="date"
+                  value={form.startsOn}
+                  onChange={(e) => setForm((prev) => ({ ...prev, startsOn: e.target.value }))}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="plan-ends">Window ends</Label>
+                <Input
+                  id="plan-ends"
+                  type="date"
+                  value={form.endsOn}
+                  onChange={(e) => setForm((prev) => ({ ...prev, endsOn: e.target.value }))}
+                  required
+                />
+              </div>
+            </div>
+            <p className="text-[11px] text-muted">
+              Inclusive calendar dates (Africa/Lagos). If two windows overlap, the later start date is used.
+            </p>
             <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
               <div>
                 <p className="text-sm font-medium">Recommended</p>

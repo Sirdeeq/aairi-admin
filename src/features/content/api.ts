@@ -25,11 +25,12 @@ export function getContent(id: number) {
       seo: Record<string, string>;
       payload: Record<string, unknown>;
     } | null;
+    attachments?: { assetId: number; usageType: string }[];
   }>(`/admin/content/${id}`);
 }
 
 export function saveContent(body: Record<string, unknown>, id?: number) {
-  return apiRequest<{ item: { id: number } }>(id ? `/admin/content/${id}` : '/admin/content', {
+  return apiRequest<{ item: { id: number; rowVersion?: number } }>(id ? `/admin/content/${id}` : '/admin/content', {
     method: id ? 'PATCH' : 'POST',
     body,
   });
