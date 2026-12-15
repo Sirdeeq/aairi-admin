@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, FileText, Plus } from 'lucide-react';
 import { apiRequest } from '@/services/api/client';
@@ -8,13 +8,13 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
-import { EmptyState } from '@/components/feedback/empty-state';
+import { DataTable } from '@/components/shared/data-table';
 import { useAuthStore } from '@/stores/authStore';
 import { toast } from '@/stores/toastStore';
 import { formatMoney, formatStatus } from '@/lib/format';
-import { FieldHint, FilterChip, moneyTone, SectionCard } from './finance-ui';
+import { FieldHint, moneyTone } from './finance-ui';
+import { useAdminTable } from '@/hooks/useAdminTable';
 
 interface Invoice {
   id: number;
@@ -42,12 +42,14 @@ export function InvoicesPage() {
   const [applicationReference, setApplicationReference] = useState('');
   const [feeId, setFeeId] = useState('');
   const [issuedLink, setIssuedLink] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
-
-  const invoicesQuery = useQuery({
-    queryKey: ['finance-invoices'],
-    queryFn: () => apiRequest<{ invoices: Invoice[] }>('/admin/finance/invoices'),
+  const invoicesTable = useAdminTable<Invoice>({
+    queryKey: 'finance-invoices',
+    path: '/admin/finance/invoices',
+    filters: { status },
+    wrapItems: (data) => ((data as { invoices?: Invoice[]; items?: Invoice[] } | undefined)?.invoices ||
+      (data as { items?: Invoice[] } | undefined)?.items ||
+      []) as Invoice[],
   });
   const feesQuery = useQuery({
     queryKey: ['finance-fees'],
@@ -68,18 +70,7 @@ export function InvoicesPage() {
     onError: (err) => toast({ tone: 'error', title: err instanceof Error ? err.message : 'Could not issue invoice' }),
   });
 
-  const invoices = invoicesQuery.data?.invoices ?? [];
   const publishedFees = (feesQuery.data?.fees || []).filter((fee) => fee.is_published);
-  const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return invoices.filter((row) => {
-      if (status && row.status !== status) return false;
-      if (!term) return true;
-      return [row.invoice_number, row.application_reference, row.enterprise_name, row.fee_name]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(term));
-    });
-  }, [invoices, search, status]);
 
   async function copyLink() {
     if (!issuedLink) return;
@@ -108,51 +99,63 @@ export function InvoicesPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Input placeholder="Search invoice, application or enterprise" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm" />
-        {['', 'unpaid', 'paid', 'overdue', 'cancelled'].map((value) => (
-          <FilterChip key={value || 'all'} active={status === value} onClick={() => setStatus(value)}>
-            {value ? formatStatus(value) : 'All statuses'}
-          </FilterChip>
-        ))}
-      </div>
-
-      {filtered.length === 0 ? (
-        <SectionCard>
-          <EmptyState icon={FileText} title="No invoices" description="Issue an invoice against a published plan and an existing application." />
-        </SectionCard>
-      ) : (
-        <SectionCard className="p-0 overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Invoice</TableHead>
-                <TableHead>Application</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map((invoice) => (
-                <TableRow key={invoice.id}>
-                  <TableCell className="font-medium">{invoice.invoice_number}</TableCell>
-                  <TableCell>
-                    {invoice.application_reference}
-                    <div className="text-xs text-fg-secondary">
-                      {invoice.enterprise_name}
-                      {invoice.fee_name ? ` · ${invoice.fee_name}` : ''}
-                    </div>
-                  </TableCell>
-                  <TableCell className="tabular">{formatMoney(invoice.currency, invoice.amount_due)}</TableCell>
-                  <TableCell>
-                    <Badge tone={moneyTone(invoice.status)}>{formatStatus(invoice.status)}</Badge>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </SectionCard>
-      )}
+      <DataTable
+        columns={[
+          { id: 'invoice_number', header: 'Invoice', sortable: true, cell: (row) => <span className="font-medium">{row.invoice_number}</span> },
+          {
+            id: 'enterprise_name',
+            header: 'Application',
+            sortable: true,
+            cell: (row) => (
+              <div>
+                {row.application_reference}
+                <div className="text-xs text-fg-secondary">
+                  {row.enterprise_name}
+                  {row.fee_name ? ` · ${row.fee_name}` : ''}
+                </div>
+              </div>
+            ),
+          },
+          { id: 'amount_due', header: 'Amount', sortable: true, cell: (row) => formatMoney(row.currency, row.amount_due) },
+          {
+            id: 'status',
+            header: 'Status',
+            sortable: true,
+            cell: (row) => <Badge tone={moneyTone(row.status)}>{formatStatus(row.status)}</Badge>,
+          },
+        ]}
+        rows={invoicesTable.items}
+        rowId={(row) => row.id}
+        total={invoicesTable.total}
+        page={invoicesTable.page}
+        pageSize={invoicesTable.pageSize}
+        totalPages={invoicesTable.totalPages}
+        onPageChange={invoicesTable.setPage}
+        onPageSizeChange={invoicesTable.setPageSize}
+        sortBy={invoicesTable.sortBy}
+        sortOrder={invoicesTable.sortOrder}
+        onSort={invoicesTable.toggleSort}
+        search={invoicesTable.searchInput}
+        onSearch={invoicesTable.setSearchInput}
+        onClearSearch={invoicesTable.clearSearch}
+        searchPlaceholder="Search invoice, application or enterprise"
+        loading={invoicesTable.query.isLoading}
+        error={invoicesTable.query.isError}
+        onRetry={() => void invoicesTable.query.refetch()}
+        emptyIcon={FileText}
+        emptyTitle="No invoices match"
+        emptyDescription="Issue an invoice against a published plan and an existing application."
+        filters={
+          <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-40">
+            <option value="">All statuses</option>
+            {['unpaid', 'paid', 'overdue', 'cancelled'].map((value) => (
+              <option key={value} value={value}>
+                {formatStatus(value)}
+              </option>
+            ))}
+          </Select>
+        }
+      />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent title="Issue invoice" className="max-w-lg">

@@ -70,6 +70,12 @@ interface Detail {
     created_at: string;
     actor_name: string | null;
   }>;
+  notifications?: Array<{
+    event_type: string;
+    status: string;
+    error_message?: string | null;
+    created_at: string;
+  }>;
 }
 
 const APPLICATION_STATUSES = ['received', 'under_review', 'information_required', 'shortlisted', 'approved', 'not_selected'];
@@ -120,6 +126,22 @@ export function ApplicationDetailPage() {
     },
   });
 
+  const retryNotification = useMutation({
+    mutationFn: (eventType: string) =>
+      apiRequest<{ sent?: boolean; reason?: string }>(`/admin/notifications/retry`, {
+        method: 'POST',
+        body: { eventType, reference: query.data?.item.referenceNumber },
+      }),
+    onSuccess: (data: { sent?: boolean; reason?: string }) => {
+      toast({
+        tone: data.sent ? 'success' : 'info',
+        title: data.sent ? 'Notification resent' : 'Notification not sent',
+        description: data.reason || undefined,
+      });
+      void queryClient.invalidateQueries({ queryKey: ['operations-application', id] });
+    },
+  });
+
   const noteMutation = useMutation({
     mutationFn: () => apiRequest(`/admin/applications/${id}/notes`, { method: 'POST', body: { body: note.trim() } }),
     onSuccess: () => {
@@ -132,7 +154,7 @@ export function ApplicationDetailPage() {
   if (query.isError) return <ErrorState description="Unable to load this application." onRetry={() => void query.refetch()} />;
   if (!query.data) return <p className="text-sm text-fg-secondary">Loading…</p>;
 
-  const { item, plan, invoices, payments = [], bankTransfers = [], notes = [], history = [] } = query.data;
+  const { item, plan, invoices, payments = [], bankTransfers = [], notes = [], history = [], notifications = [] } = query.data;
   const payload = item.payload || {};
   const paid = invoices.some((row) => row.status === 'paid');
 
@@ -215,6 +237,35 @@ export function ApplicationDetailPage() {
               <Link to="/finance/bank-transfers">Review bank transfer evidence</Link>
             </Button>
           </div>
+        )}
+      </Card>
+      <Card>
+        <h2 className="font-display text-sm font-semibold">Staff notifications</h2>
+        {notifications.length === 0 ? (
+          <p className="mt-2 text-sm text-fg-secondary">No notification log yet.</p>
+        ) : (
+          <ul className="mt-3 space-y-2 text-sm">
+            {notifications.map((entry) => (
+              <li key={`${entry.event_type}-${entry.created_at}`}>
+                {entry.event_type} · {formatStatus(entry.status)}
+                {entry.error_message ? ` · ${entry.error_message}` : ''} · {formatDateTime(entry.created_at)}
+                {entry.status !== 'sent' ? (
+                  <>
+                    {' '}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => retryNotification.mutate(entry.event_type)}
+                      disabled={retryNotification.isPending}
+                    >
+                      Retry
+                    </Button>
+                  </>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         )}
       </Card>
       <Card>

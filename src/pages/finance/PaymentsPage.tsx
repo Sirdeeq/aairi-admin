@@ -1,14 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Receipt } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
-import { apiRequest } from '@/services/api/client';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
-import { EmptyState } from '@/components/feedback/empty-state';
+import { DataTable } from '@/components/shared/data-table';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/select';
 import { formatDateTime, formatMoney, formatStatus } from '@/lib/format';
-import { FilterChip, moneyTone, SectionCard } from './finance-ui';
+import { downloadCsv, useAdminTable } from '@/hooks/useAdminTable';
+import { toast } from '@/stores/toastStore';
+import { moneyTone } from './finance-ui';
 
 interface Attempt {
   id: number;
@@ -28,30 +28,15 @@ interface Attempt {
 }
 
 export function PaymentsPage() {
-  const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
-  const query = useQuery({
-    queryKey: ['finance-payments'],
-    queryFn: () => apiRequest<{ payments: Attempt[] }>('/admin/finance/payments'),
+  const table = useAdminTable<Attempt>({
+    queryKey: 'finance-payments',
+    path: '/admin/finance/payments',
+    filters: { status },
+    wrapItems: (data) => ((data as { payments?: Attempt[]; items?: Attempt[] } | undefined)?.payments ||
+      (data as { items?: Attempt[] } | undefined)?.items ||
+      []) as Attempt[],
   });
-  const rows = query.data?.payments ?? [];
-  const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return rows.filter((row) => {
-      if (status && row.status !== status) return false;
-      if (!term) return true;
-      return [
-        row.reference,
-        row.invoice_number,
-        row.enterprise_name,
-        row.fee_name,
-        row.application_reference,
-        row.receipt_number,
-      ]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(term));
-    });
-  }, [rows, search, status]);
 
   return (
     <div className="space-y-6">
@@ -59,80 +44,97 @@ export function PaymentsPage() {
         title="Payments"
         description="Every checkout attempt is stored. Flutterwave is marked verified after the provider confirms funds. SWIFT stays unpaid until finance approves proof."
       />
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          placeholder="Search reference, receipt, invoice or enterprise"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="max-w-sm"
-        />
-        {['', 'verified', 'pending', 'awaiting_verification', 'initiated', 'failed'].map((value) => (
-          <FilterChip key={value || 'all'} active={status === value} onClick={() => setStatus(value)}>
-            {value ? formatStatus(value) : 'All statuses'}
-          </FilterChip>
-        ))}
-      </div>
-      {filtered.length === 0 ? (
-        <SectionCard>
-          <EmptyState
-            icon={Receipt}
-            title="No payment attempts"
-            description="Attempts appear after an applicant opens an invoice checkout link."
-          />
-        </SectionCard>
-      ) : (
-        <SectionCard className="overflow-hidden p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Reference</TableHead>
-                <TableHead>Applicant</TableHead>
-                <TableHead>Method</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Receipt</TableHead>
-                <TableHead>Amount</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell className="font-medium">
-                    {row.reference}
-                    <div className="text-xs text-fg-secondary">{row.invoice_number}</div>
-                  </TableCell>
-                  <TableCell>
-                    {row.enterprise_name}
-                    <div className="text-xs text-fg-secondary">
-                      {row.application_reference}
-                      {row.fee_name ? ` · ${row.fee_name}` : ''}
-                    </div>
-                  </TableCell>
-                  <TableCell>{formatStatus(row.method)}</TableCell>
-                  <TableCell>
-                    <Badge tone={moneyTone(row.status)}>{formatStatus(row.status)}</Badge>
-                    {row.invoice_status ? (
-                      <div className="mt-1 text-[11px] text-fg-secondary">Invoice {formatStatus(row.invoice_status)}</div>
-                    ) : null}
-                  </TableCell>
-                  <TableCell>
-                    {row.receipt_number ? (
-                      <>
-                        <span className="font-medium">{row.receipt_number}</span>
-                        <div className="text-xs text-fg-secondary">{formatDateTime(row.collected_at)}</div>
-                      </>
-                    ) : (
-                      <span className="text-fg-secondary">—</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="tabular">
-                    {formatMoney(row.expected_currency, row.amount_received ?? row.expected_amount)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </SectionCard>
-      )}
+      <DataTable
+        columns={[
+          {
+            id: 'reference',
+            header: 'Reference',
+            sortable: true,
+            cell: (row) => (
+              <div>
+                <span className="font-medium">{row.reference}</span>
+                <div className="text-xs text-fg-secondary">{row.invoice_number}</div>
+              </div>
+            ),
+          },
+          {
+            id: 'enterprise_name',
+            header: 'Applicant',
+            sortable: true,
+            cell: (row) => (
+              <div>
+                {row.enterprise_name}
+                <div className="text-xs text-fg-secondary">
+                  {row.application_reference}
+                  {row.fee_name ? ` · ${row.fee_name}` : ''}
+                </div>
+              </div>
+            ),
+          },
+          { id: 'method', header: 'Method', sortable: true, cell: (row) => formatStatus(row.method) },
+          {
+            id: 'status',
+            header: 'Status',
+            sortable: true,
+            cell: (row) => <Badge tone={moneyTone(row.status)}>{formatStatus(row.status)}</Badge>,
+          },
+          {
+            id: 'receipt_number',
+            header: 'Receipt',
+            cell: (row) =>
+              row.receipt_number ? (
+                <div>
+                  <span className="font-medium">{row.receipt_number}</span>
+                  <div className="text-xs text-fg-secondary">{formatDateTime(row.collected_at)}</div>
+                </div>
+              ) : (
+                '—'
+              ),
+          },
+          {
+            id: 'expected_amount',
+            header: 'Amount',
+            sortable: true,
+            cell: (row) => formatMoney(row.expected_currency, row.amount_received ?? row.expected_amount),
+          },
+        ]}
+        rows={table.items}
+        rowId={(row) => row.id}
+        total={table.total}
+        page={table.page}
+        pageSize={table.pageSize}
+        totalPages={table.totalPages}
+        onPageChange={table.setPage}
+        onPageSizeChange={table.setPageSize}
+        sortBy={table.sortBy}
+        sortOrder={table.sortOrder}
+        onSort={table.toggleSort}
+        search={table.searchInput}
+        onSearch={table.setSearchInput}
+        onClearSearch={table.clearSearch}
+        searchPlaceholder="Search reference, invoice, receipt or enterprise"
+        loading={table.query.isLoading}
+        error={table.query.isError}
+        onRetry={() => void table.query.refetch()}
+        emptyIcon={Receipt}
+        emptyTitle="No payment attempts match"
+        emptyDescription="Attempts appear after an applicant opens an invoice checkout link."
+        filters={
+          <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-52">
+            <option value="">All statuses</option>
+            {['verified', 'pending', 'awaiting_verification', 'initiated', 'failed', 'rejected'].map((value) => (
+              <option key={value} value={value}>
+                {formatStatus(value)}
+              </option>
+            ))}
+          </Select>
+        }
+        toolbar={
+          <Button type="button" variant="outline" onClick={() => downloadCsv(`/admin/finance/payments/export?${table.params}`, 'aairi-payments.csv').catch((err) => toast({ tone: 'error', title: String(err.message) }))}>
+            Export CSV
+          </Button>
+        }
+      />
     </div>
   );
 }

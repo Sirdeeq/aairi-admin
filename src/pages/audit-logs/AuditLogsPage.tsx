@@ -1,12 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
 import { Shield } from 'lucide-react';
-import { apiRequest } from '@/services/api/client';
-import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
-import { EmptyState } from '@/components/feedback/empty-state';
+import { DataTable } from '@/components/shared/data-table';
+import { Badge } from '@/components/ui/badge';
 import { formatStatus } from '@/lib/format';
+import { useAdminTable } from '@/hooks/useAdminTable';
 
 interface AuditItem {
   id: number;
@@ -18,49 +15,52 @@ interface AuditItem {
 }
 
 export function AuditLogsPage() {
-  const query = useQuery({
-    queryKey: ['audit-logs'],
-    queryFn: () => apiRequest<{ items: AuditItem[]; total: number }>('/admin/audit-logs'),
-  });
-  const items = query.data?.items ?? [];
-
+  const table = useAdminTable<AuditItem>({ queryKey: 'audit-logs', path: '/admin/audit-logs' });
   return (
     <div className="space-y-8">
       <PageHeader
         title="Audit log"
         description="Sensitive payloads are not stored. Records cannot be edited from this workspace."
       />
-      <Card className="p-0">
-        {items.length === 0 ? (
-          <EmptyState icon={Shield} title="No audit events" description="Administrative actions will appear here after they occur." />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>When</TableHead>
-                <TableHead>Action</TableHead>
-                <TableHead>Resource</TableHead>
-                <TableHead>Outcome</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell className="tabular text-fg-secondary">{new Date(item.createdAt).toLocaleString()}</TableCell>
-                  <TableCell className="font-medium">{item.action}</TableCell>
-                  <TableCell>
-                    {item.resourceType}
-                    {item.resourceId ? ` #${item.resourceId}` : ''}
-                  </TableCell>
-                  <TableCell>
-                    <Badge tone={item.outcome === 'success' ? 'success' : 'warning'}>{formatStatus(item.outcome)}</Badge>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
+      <DataTable
+        columns={[
+          { id: 'created_at', header: 'When', sortable: true, cell: (row) => new Date(row.createdAt).toLocaleString() },
+          { id: 'action', header: 'Action', sortable: true, cell: (row) => <span className="font-medium">{row.action}</span> },
+          {
+            id: 'resource_type',
+            header: 'Resource',
+            sortable: true,
+            cell: (row) => `${row.resourceType}${row.resourceId ? ` #${row.resourceId}` : ''}`,
+          },
+          {
+            id: 'outcome',
+            header: 'Outcome',
+            sortable: true,
+            cell: (row) => <Badge tone={row.outcome === 'success' ? 'success' : 'warning'}>{formatStatus(row.outcome)}</Badge>,
+          },
+        ]}
+        rows={table.items}
+        rowId={(row) => row.id}
+        total={table.total}
+        page={table.page}
+        pageSize={table.pageSize}
+        totalPages={table.totalPages}
+        onPageChange={table.setPage}
+        onPageSizeChange={table.setPageSize}
+        sortBy={table.sortBy}
+        sortOrder={table.sortOrder}
+        onSort={table.toggleSort}
+        search={table.searchInput}
+        onSearch={table.setSearchInput}
+        onClearSearch={table.clearSearch}
+        searchPlaceholder="Search action or resource"
+        loading={table.query.isLoading}
+        error={table.query.isError}
+        onRetry={() => void table.query.refetch()}
+        emptyIcon={Shield}
+        emptyTitle="No audit events match"
+        emptyDescription="Administrative actions appear here after they occur."
+      />
     </div>
   );
 }

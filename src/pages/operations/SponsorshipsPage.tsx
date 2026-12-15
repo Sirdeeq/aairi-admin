@@ -1,12 +1,10 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Landmark } from 'lucide-react';
-import { apiRequest } from '@/services/api/client';
 import { PageHeader } from '@/components/shared/page-header';
-import { Input } from '@/components/ui/input';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { EmptyState } from '@/components/feedback/empty-state';
+import { DataTable } from '@/components/shared/data-table';
+import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/format';
+import { downloadCsv, useAdminTable } from '@/hooks/useAdminTable';
+import { toast } from '@/stores/toastStore';
 
 interface Sponsorship {
   id: number;
@@ -15,63 +13,70 @@ interface Sponsorship {
   organisation: string;
   email: string;
   focus_area: string;
-  request_prospectus: number | boolean;
   message: string;
   created_at: string;
 }
 
 export function SponsorshipsPage() {
-  const [search, setSearch] = useState('');
-  const query = useQuery({
-    queryKey: ['operations-sponsorships', search],
-    queryFn: () => apiRequest<{ items: Sponsorship[] }>(`/admin/sponsorships?search=${encodeURIComponent(search)}`),
-  });
-  const items = query.data?.items ?? [];
-
+  const table = useAdminTable<Sponsorship>({ queryKey: 'operations-sponsorships', path: '/admin/sponsorships' });
   return (
     <div className="space-y-6">
       <PageHeader title="Sponsorships" description="Sponsorship enquiries from the public site." />
-      <Input placeholder="Search name, email or organisation" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm" />
-      {items.length === 0 ? (
-        <EmptyState icon={Landmark} title="No sponsorship enquiries yet" description="Public sponsorship form submissions appear here." />
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Code</TableHead>
-              <TableHead>Organisation</TableHead>
-              <TableHead>Focus</TableHead>
-              <TableHead>Message</TableHead>
-              <TableHead>Received</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((item) => (
-              <TableRow key={item.id}>
-                <TableCell className="font-medium">{item.sponsorship_code}</TableCell>
-                <TableCell>
-                  {item.organisation}
-                  <p className="text-xs text-fg-secondary">
-                    {item.full_name} · {item.email}
-                  </p>
-                </TableCell>
-                <TableCell>{item.focus_area}</TableCell>
-                <TableCell className="max-w-md whitespace-pre-wrap text-sm">{item.message}</TableCell>
-                <TableCell className="text-fg-secondary">{formatDateTime(item.created_at)}</TableCell>
-                <TableCell className="text-right">
-                  <a
-                    className="text-sm text-primary hover:underline"
-                    href={`mailto:${encodeURIComponent(item.email)}?subject=${encodeURIComponent(`Response to Your Enquiry (${item.sponsorship_code})`)}`}
-                  >
-                    Reply
-                  </a>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
+      <DataTable
+        columns={[
+          { id: 'sponsorship_code', header: 'Code', sortable: true, cell: (row) => <span className="font-medium">{row.sponsorship_code}</span> },
+          {
+            id: 'organisation',
+            header: 'Organisation',
+            sortable: true,
+            cell: (row) => (
+              <div>
+                {row.organisation}
+                <p className="text-xs text-fg-secondary">
+                  {row.full_name} · {row.email}
+                </p>
+              </div>
+            ),
+          },
+          { id: 'focus_area', header: 'Focus', sortable: true, cell: (row) => row.focus_area },
+          { id: 'message', header: 'Message', className: 'max-w-sm whitespace-pre-wrap', cell: (row) => row.message },
+          { id: 'created_at', header: 'Received', sortable: true, cell: (row) => formatDateTime(row.created_at) },
+        ]}
+        rows={table.items}
+        rowId={(row) => row.id}
+        total={table.total}
+        page={table.page}
+        pageSize={table.pageSize}
+        totalPages={table.totalPages}
+        onPageChange={table.setPage}
+        onPageSizeChange={table.setPageSize}
+        sortBy={table.sortBy}
+        sortOrder={table.sortOrder}
+        onSort={table.toggleSort}
+        search={table.searchInput}
+        onSearch={table.setSearchInput}
+        onClearSearch={table.clearSearch}
+        searchPlaceholder="Search name, email or organisation"
+        loading={table.query.isLoading}
+        error={table.query.isError}
+        onRetry={() => void table.query.refetch()}
+        emptyIcon={Landmark}
+        emptyTitle="No sponsorship records match"
+        emptyDescription="Public sponsorship form submissions appear here."
+        toolbar={
+          <Button type="button" variant="outline" onClick={() => downloadCsv(`/admin/sponsorships/export?${table.params}`, 'aairi-sponsorships.csv').catch((err) => toast({ tone: 'error', title: String(err.message) }))}>
+            Export CSV
+          </Button>
+        }
+        actions={[
+          {
+            label: 'Reply in email app',
+            onSelect: (row) => {
+              window.location.href = `mailto:${encodeURIComponent(row.email)}?subject=${encodeURIComponent(`Response to Your Enquiry (${row.sponsorship_code})`)}`;
+            },
+          },
+        ]}
+      />
     </div>
   );
 }
